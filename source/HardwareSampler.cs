@@ -8,9 +8,9 @@ using LibreHardwareMonitor.Hardware;
 
 internal sealed class Snapshot
 {
-    public double? CpuLoad, CpuCoreMax, CpuPackage, RamLoad, RamUsed, RamTotal;
+    public double? CpuLoad, CpuCoreMax, CpuPackage, CpuClockMaxMHz, RamLoad, RamUsed, RamTotal;
     public double? GpuCore, VramTemperature, VramLoad, VramUsed, VramTotal;
-    public string GpuName, CoreDetails, SensorError;
+    public string GpuName, CoreDetails, CpuClockDetails, SensorError;
 }
 
 internal sealed class HardwareSampler : IDisposable
@@ -73,11 +73,18 @@ internal sealed class HardwareSampler : IDisposable
                     cores.Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max() }.Max();
                 result.CpuPackage = new[] { result.CpuPackage, Temperature(cpu, "CPU Package", "Core (Tdie)",
                     "CPU (Tctl/Tdie)", "Core (Tctl/Tdie)") }.Max();
+                result.CoreDetails = AppendCoreReadings(result.CoreDetails, cores, 1, "0", " °C");
 
-                if (cores.Length > 0)
+                // Intel reports a reference clock if it cannot read the live multiplier.
+                // Bus Speed only appears after a successful multiplier read.
+                if (cpu.Name.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) < 0 ||
+                    cpu.Sensors.Any(sensor => sensor.SensorType == SensorType.Clock && sensor.Name == "Bus Speed" && sensor.Value > 0))
                 {
-                    string readings = string.Join("\r\n", cores.Select(sensor => sensor.Name + "  " + sensor.Value.Value.ToString("0", CultureInfo.CurrentCulture) + " °C"));
-                    result.CoreDetails = string.IsNullOrEmpty(result.CoreDetails) ? readings : result.CoreDetails + "\r\n" + readings;
+                    ISensor[] clocks = cpu.Sensors.Where(sensor => sensor.SensorType == SensorType.Clock &&
+                        CoreName.IsMatch(sensor.Name) && sensor.Value > 0 && !float.IsInfinity(sensor.Value.Value)).ToArray();
+                    result.CpuClockMaxMHz = new[] { result.CpuClockMaxMHz,
+                        clocks.Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max() }.Max();
+                    result.CpuClockDetails = AppendCoreReadings(result.CpuClockDetails, clocks, 1000, "0.00", " GHz");
                 }
             }
         }
@@ -144,6 +151,15 @@ internal sealed class HardwareSampler : IDisposable
     private static bool IsTemperature(ISensor sensor)
     {
         return sensor.SensorType == SensorType.Temperature && sensor.Value >= -40 && sensor.Value <= 150;
+    }
+
+    private static string AppendCoreReadings(string existing, ISensor[] sensors, double divisor, string format, string unit)
+    {
+        if (sensors.Length == 0)
+            return existing;
+        string lines = string.Join("\r\n", sensors.Select(sensor => sensor.Name + "  " +
+            (sensor.Value.Value / divisor).ToString(format, CultureInfo.CurrentCulture) + unit));
+        return existing == null ? lines : existing + "\r\n" + lines;
     }
 
     private static double? Temperature(IHardware device, params string[] names)

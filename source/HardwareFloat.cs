@@ -29,7 +29,8 @@ internal static class Program
                 File.WriteAllLines(args[1], new[] {
                     "Administrator=" + HardwareSampler.IsAdministrator(),
                     "CPU usage %=" + Number(s.CpuLoad), "CPU highest core °C=" + Number(s.CpuCoreMax),
-                    "CPU package °C=" + Number(s.CpuPackage), "RAM usage %=" + Number(s.RamLoad),
+                    "CPU package °C=" + Number(s.CpuPackage), "CPU highest core MHz=" + Number(s.CpuClockMaxMHz),
+                    "RAM usage %=" + Number(s.RamLoad),
                     "GPU=" + (s.GpuName ?? "unavailable"), "GPU core °C=" + Number(s.GpuCore),
                     "VRAM usage %=" + Number(s.VramLoad), "VRAM used GiB=" + Number(s.VramUsed),
                     "VRAM total GiB=" + Number(s.VramTotal), "VRAM °C=" + Number(s.VramTemperature),
@@ -91,27 +92,33 @@ internal sealed class MonitorWindow : Form
     private static readonly Color Surface = Color.FromArgb(25, 34, 47);
     private static readonly Color Track = Color.FromArgb(49, 64, 82);
     private static readonly Color Ink = Color.FromArgb(241, 246, 252);
-    private static readonly Color Muted = Color.FromArgb(176, 192, 211);
+    private static readonly Color Muted = Color.FromArgb(196, 208, 222);
     private static readonly Color Blue = Color.FromArgb(117, 190, 255);
     private static readonly Color Green = Color.FromArgb(105, 221, 175);
     private static readonly Color Lavender = Color.FromArgb(191, 165, 255);
-    private static readonly FontFamily BodyFont = InstalledFont("Microsoft YaHei UI Light", "Microsoft YaHei Light", "Microsoft YaHei UI");
+    private static readonly Color Red = Color.FromArgb(255, 119, 128);
+    private const int CompactThreshold = 270;
+    private static readonly FontFamily BodyFont = InstalledFont("Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI");
     private static readonly FontFamily HeadingFont = InstalledFont("Arial Rounded MT Bold", "Segoe UI Semibold", "Segoe UI");
 
     private readonly HardwareSampler sampler = new HardwareSampler();
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 2000 };
     private readonly ToolTip help = new ToolTip { AutoPopDelay = 20000, InitialDelay = 550 };
     private readonly bool administrator = HardwareSampler.IsAdministrator();
-    private readonly Label cpuUsage, cpuTemperature, gpuName, vramUsage, gpuTemperature, vramTemperature, ramUsage, ramSize;
+    private readonly Label cpuUsage, cpuTemperature, cpuFrequency, gpuName, vramUsage, gpuTemperature, vramTemperature, ramUsage, ramSize;
+    private readonly Panel titlebar, compactPanel;
     private readonly Panel cpuCard, gpuCard, ramCard;
     private readonly Panel cpuBody, gpuBody, ramBody;
+    private readonly Label compactGpuLabel, compactRamLabel;
     private readonly LinkLabel elevate;
     private readonly Meter cpuMeter, vramMeter, ramMeter;
+    private readonly Meter compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad;
     private readonly NotifyIcon trayIcon;
     private readonly Icon trayImage;
-    private readonly ContextMenuStrip trayMenu;
-    private int cpuHeight, gpuHeight, ramHeight, cardGap, windowMargin, minimumWidth, restoreHeight;
-    private bool layoutReady, hasGpu = true;
+    private readonly Bitmap brandImage;
+    private readonly ContextMenuStrip trayMenu, compactMenu;
+    private int cpuHeight, gpuHeight, ramHeight, cardGap, windowMargin, expandedHeight;
+    private bool layoutReady, compact, hasGpu = true;
     private Task<Snapshot> pendingSample;
 
     public MonitorWindow()
@@ -119,66 +126,96 @@ internal sealed class MonitorWindow : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(348, 319);
+        ClientSize = new Size(368, 340);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Text = "HardwareFloat";
-        Font = new Font(BodyFont, 9);
+        Font = new Font(BodyFont, 10);
         BackColor = Background;
         ForeColor = Ink;
         TopMost = true;
         Opacity = 0.88;
         KeyPreview = true;
+        ResizeRedraw = true;
 
-        Label title = AddLabel(this, "HardwareFloat", 14, 6, 224, 33, 13, Ink, heading: true);
+        titlebar = new Panel { Bounds = new Rectangle(0, 7, 368, 36), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+        Controls.Add(titlebar);
+        using (var logo = ReadIcon(new Size(48, 48))) brandImage = logo.ToBitmap();
+        var brand = new PictureBox { Image = brandImage, Bounds = new Rectangle(13, 6, 25, 25), SizeMode = PictureBoxSizeMode.Zoom };
+        titlebar.Controls.Add(brand);
+        Label title = AddLabel(titlebar, "HardwareFloat", 43, 2, 217, 32, 14, Ink, heading: true);
         title.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         title.AutoEllipsis = true;
+        brand.MouseDown += DragWindow;
+        titlebar.MouseDown += DragWindow;
         title.MouseDown += DragWindow;
         MouseDown += DragWindow;
 
-        AddTitleButton(242, TitleAction.Tray, "最小化到托盘", MoveToTray);
-        AddTitleButton(273, TitleAction.Minimize, "最小化", delegate { WindowState = FormWindowState.Minimized; });
-        AddTitleButton(304, TitleAction.Close, "关闭浮窗（Esc）", Close);
+        AddTitleButton(262, TitleAction.Tray, "最小化到托盘", MoveToTray);
+        AddTitleButton(293, TitleAction.Minimize, "最小化", delegate { WindowState = FormWindowState.Minimized; });
+        AddTitleButton(324, TitleAction.Close, "关闭浮窗（Esc）", Close);
         KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
 
-        cpuCard = AddCard(45, 69, out cpuBody);
+        cpuCard = AddCard(45, 87, out cpuBody);
         Panel cpu = cpuBody;
-        AddLabel(cpu, "CPU 使用率", 12, 5, 130, 23, 10, Blue);
-        cpuUsage = AddLabel(cpu, "—", 12, 26, 90, 28, 16, Ink, bold: true);
-        cpuTemperature = AddLabel(cpu, "核心最高  —", 112, 26, 195, 28, 10, Muted, right: true);
+        AddLabel(cpu, "CPU 使用率", 12, 4, 130, 25, 11, Blue);
+        cpuUsage = AddLabel(cpu, "—", 12, 27, 80, 28, 17, Ink, bold: true);
+        cpuTemperature = AddLabel(cpu, "核心最高  —", 92, 27, 236, 28, 11, Muted, right: true);
+        cpuFrequency = AddLabel(cpu, "核心最高频率  —", 12, 62, 316, 23, 11, Muted);
+        cpuFrequency.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         elevate = new LinkLabel { Text = "管理员授权测温", Bounds = cpuTemperature.Bounds, TextAlign = ContentAlignment.MiddleRight,
             LinkColor = Blue, ActiveLinkColor = Ink, Font = cpuTemperature.Font, Visible = false, TabStop = true,
             Anchor = cpuTemperature.Anchor };
         elevate.LinkClicked += RestartAsAdministrator;
         cpu.Controls.Add(elevate);
         elevate.BringToFront();
-        cpuMeter = AddMeter(cpu, 57, Blue);
+        cpuMeter = AddMeter(cpu, 56, Blue);
 
-        gpuCard = AddCard(122, 112, out gpuBody);
+        gpuCard = AddCard(140, 116, out gpuBody);
         Panel gpu = gpuBody;
-        AddLabel(gpu, "显存使用率", 12, 5, 132, 23, 10, Green);
-        gpuName = AddLabel(gpu, "正在读取显卡", 12, 27, 296, 20, 9, Muted);
+        AddLabel(gpu, "显存使用率", 12, 4, 132, 25, 11, Green);
+        gpuName = AddLabel(gpu, "正在读取显卡", 12, 27, 316, 22, 10, Muted);
         gpuName.AutoEllipsis = true;
         gpuName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        vramUsage = AddLabel(gpu, "—", 12, 46, 85, 28, 16, Ink, bold: true);
-        gpuTemperature = AddLabel(gpu, "—", 99, 46, 208, 28, 10, Muted, right: true);
-        vramMeter = AddMeter(gpu, 76, Green);
-        vramTemperature = AddLabel(gpu, "显存温度  —", 12, 83, 296, 23, 9, Muted);
+        vramUsage = AddLabel(gpu, "—", 12, 47, 80, 29, 17, Ink, bold: true);
+        gpuTemperature = AddLabel(gpu, "—", 92, 47, 236, 29, 11, Muted, right: true);
+        vramMeter = AddMeter(gpu, 79, Green);
+        vramTemperature = AddLabel(gpu, "显存温度  —", 12, 85, 316, 24, 10, Muted);
         vramTemperature.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         vramTemperature.AutoEllipsis = true;
 
-        ramCard = AddCard(242, 63, out ramBody);
+        ramCard = AddCard(264, 62, out ramBody);
         Panel ram = ramBody;
-        AddLabel(ram, "内存使用率", 12, 4, 132, 21, 10, Lavender);
-        ramUsage = AddLabel(ram, "—", 12, 23, 92, 27, 16, Ink, bold: true);
-        ramSize = AddLabel(ram, "—", 111, 23, 196, 27, 10, Muted, right: true);
+        AddLabel(ram, "内存使用率", 12, 2, 132, 23, 11, Lavender);
+        ramUsage = AddLabel(ram, "—", 12, 23, 80, 28, 17, Ink, bold: true);
+        ramSize = AddLabel(ram, "—", 92, 23, 236, 28, 11, Muted, right: true);
         ramMeter = AddMeter(ram, 52, Lavender);
+
+        compactPanel = new Panel { Bounds = new Rectangle(7, 7, 354, 54),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Visible = false };
+        Controls.Add(compactPanel);
+        compactPanel.MouseDown += DragWindow;
+        AddCompactLabel("CPU", 0);
+        compactGpuLabel = AddCompactLabel("GPU", 18);
+        compactRamLabel = AddCompactLabel("RAM", 36);
+        compactCpuLoad = AddMeter(compactPanel, 3, Blue, 33, 5);
+        compactCpuTemperature = AddMeter(compactPanel, 9, Red, 33, 5);
+        compactGpuLoad = AddMeter(compactPanel, 21, Green, 33, 5);
+        compactGpuTemperature = AddMeter(compactPanel, 27, Red, 33, 5);
+        compactRamLoad = AddMeter(compactPanel, 42, Lavender, 33, 5);
+        foreach (Meter meter in new[] { compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad })
+            meter.MouseDown += DragWindow;
+
+        compactMenu = new ContextMenuStrip { Font = Font };
+        compactMenu.Items.Add("展开常规窗口", null, delegate { Size = new Size(ScalePixels(368), expandedHeight); });
+        compactMenu.Items.Add("最小化到托盘", null, delegate { MoveToTray(); });
+        compactMenu.Items.Add("退出", null, delegate { Close(); });
+        compactPanel.ContextMenuStrip = compactMenu;
 
         trayMenu = new ContextMenuStrip { Font = Font };
         trayMenu.Items.Add("显示浮窗", null, delegate { RestoreWindow(); });
         trayMenu.Items.Add("退出", null, delegate { Close(); });
-        using (Stream iconStream = typeof(MonitorWindow).Assembly.GetManifestResourceStream("HardwareFloat.Tray.ico"))
-            trayImage = new Icon(iconStream, SystemInformation.SmallIconSize);
+        trayImage = ReadIcon(SystemInformation.SmallIconSize);
         trayIcon = new NotifyIcon { Text = "HardwareFloat", Icon = trayImage, ContextMenuStrip = trayMenu };
         trayIcon.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) RestoreWindow(); };
 
@@ -197,10 +234,10 @@ internal sealed class MonitorWindow : Form
         ramHeight = ramCard.Height;
         cardGap = gpuCard.Top - cpuCard.Bottom;
         windowMargin = cpuCard.Left;
-        minimumWidth = Width - (int)Math.Round(22 * DeviceDpi / 96.0);
+        expandedHeight = ClientSize.Height;
         layoutReady = true;
-        MinimumSize = new Size(minimumWidth, MinimumHeight());
-        FitCards();
+        MinimumSize = new Size(ScalePixels(156), ScalePixels(50));
+        LayoutWindow();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -213,6 +250,7 @@ internal sealed class MonitorWindow : Form
     protected override void WndProc(ref Message message)
     {
         const int wmNcHitTest = 0x84;
+        const int wmSizing = 0x0214;
         if (Program.RestoreMessage != 0 && message.Msg == Program.RestoreMessage)
         {
             RestoreWindow();
@@ -220,6 +258,18 @@ internal sealed class MonitorWindow : Form
         }
 
         base.WndProc(ref message);
+        if (message.Msg == wmSizing && layoutReady)
+        {
+            var rectangle = (SizingRectangle)Marshal.PtrToStructure(message.LParam, typeof(SizingRectangle));
+            int height = HeightForWidth(rectangle.Right - rectangle.Left, rectangle.Bottom - rectangle.Top);
+            int edge = message.WParam.ToInt32();
+            if (edge >= 3 && edge <= 5)
+                rectangle.Top = rectangle.Bottom - height;
+            else
+                rectangle.Bottom = rectangle.Top + height;
+            Marshal.StructureToPtr(rectangle, message.LParam, false);
+            message.Result = new IntPtr(1);
+        }
         if (message.Msg == wmNcHitTest && message.Result == new IntPtr(1))
         {
             long position = message.LParam.ToInt64();
@@ -237,25 +287,82 @@ internal sealed class MonitorWindow : Form
     {
         base.OnResize(e);
         if (layoutReady && WindowState == FormWindowState.Normal)
+            LayoutWindow();
+    }
+
+    protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+    {
+        if (layoutReady && WindowState == FormWindowState.Normal && (specified & BoundsSpecified.Size) != 0)
         {
-            if (restoreHeight > 0)
+            height = HeightForWidth(width, height);
+            specified |= BoundsSpecified.Height;
+        }
+        base.SetBoundsCore(x, y, width, height, specified);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using (var pen = new Pen(Color.FromArgb(113, 130, 153)))
+        {
+            int inset = ScalePixels(3);
+            int bottom = ClientSize.Height - inset - 1;
+            int right = ClientSize.Width - inset - 1;
+            for (int size = 3; size <= 6; size += 3)
             {
-                int height = restoreHeight;
-                restoreHeight = 0;
-                ClientSize = new Size(ClientSize.Width, height);
+                int length = ScalePixels(size);
+                e.Graphics.DrawLine(pen, inset, bottom - length, inset + length, bottom);
+                e.Graphics.DrawLine(pen, right - length, bottom, right, bottom - length);
             }
-            FitCards();
         }
     }
 
-    private int MinimumHeight()
+    private int ScalePixels(int pixels)
+    {
+        return (int)Math.Round(pixels * DeviceDpi / 96.0);
+    }
+
+    private int CompactHeight()
+    {
+        return ScalePixels(hasGpu ? 68 : 50);
+    }
+
+    private int DetailedMinimumHeight()
     {
         return cpuCard.Top + cpuHeight + ramHeight + cardGap + windowMargin + (hasGpu ? gpuHeight + cardGap : 0);
     }
 
+    private int HeightForWidth(int width, int height)
+    {
+        return width < ScalePixels(CompactThreshold) ? CompactHeight() :
+            Math.Max(DetailedMinimumHeight(), compact ? expandedHeight : height);
+    }
+
+    private void LayoutWindow()
+    {
+        compact = ClientSize.Width < ScalePixels(CompactThreshold);
+        titlebar.Visible = !compact;
+        cpuCard.Visible = !compact;
+        ramCard.Visible = !compact;
+        gpuCard.Visible = !compact && hasGpu;
+        compactPanel.Visible = compact;
+        compactGpuLabel.Visible = hasGpu;
+        compactGpuLoad.Visible = hasGpu;
+        compactGpuTemperature.Visible = hasGpu;
+        compactRamLabel.Top = ScalePixels(hasGpu ? 36 : 18);
+        compactRamLoad.Top = ScalePixels(hasGpu ? 42 : 24);
+        compactPanel.Height = ScalePixels(hasGpu ? 54 : 36);
+
+        if (!compact)
+        {
+            expandedHeight = ClientSize.Height;
+            FitCards();
+        }
+    }
+
     private void FitCards()
     {
-        int extra = Math.Max(0, ClientSize.Height - MinimumHeight());
+        int extra = Math.Max(0, ClientSize.Height - DetailedMinimumHeight());
         int perCard = extra / (hasGpu ? 3 : 2);
         cpuCard.Height = cpuHeight + perCard;
         cpuBody.Top = perCard / 2;
@@ -277,6 +384,8 @@ internal sealed class MonitorWindow : Form
 
         cpuUsage.Text = Percent(data.CpuLoad);
         cpuMeter.UpdateValue(data.CpuLoad);
+        cpuFrequency.Text = "核心最高频率  " + Frequency(data.CpuClockMaxMHz);
+        help.SetToolTip(cpuFrequency, data.CpuClockDetails ?? "需要硬件支持和管理员授权");
         string cpuReading = data.CpuCoreMax.HasValue ? "核心最高  " + Celsius(data.CpuCoreMax) : "核心温度不可读";
         if (!data.CpuCoreMax.HasValue && data.CpuPackage.HasValue)
             cpuReading = "封装温度  " + Celsius(data.CpuPackage);
@@ -289,16 +398,14 @@ internal sealed class MonitorWindow : Form
         bool detectedGpu = data.GpuName != null;
         if (hasGpu != detectedGpu)
         {
-            int currentHeight = WindowState == FormWindowState.Normal ? ClientSize.Height : RestoreBounds.Height;
-            int extraHeight = Math.Max(0, currentHeight - MinimumHeight());
+            int extraHeight = Math.Max(0, expandedHeight - DetailedMinimumHeight());
             hasGpu = detectedGpu;
-            gpuCard.Visible = hasGpu;
-            MinimumSize = new Size(minimumWidth, MinimumHeight());
+            expandedHeight = DetailedMinimumHeight() + extraHeight;
             if (WindowState == FormWindowState.Normal)
-                ClientSize = new Size(ClientSize.Width, MinimumHeight() + extraHeight);
-            else
-                restoreHeight = MinimumHeight() + extraHeight;
-            FitCards();
+            {
+                Size = new Size(Width, expandedHeight);
+                LayoutWindow();
+            }
         }
 
         gpuName.Text = data.GpuName ?? "";
@@ -311,6 +418,12 @@ internal sealed class MonitorWindow : Form
         ramUsage.Text = Percent(data.RamLoad);
         ramSize.Text = Capacity(data.RamUsed, data.RamTotal);
         ramMeter.UpdateValue(data.RamLoad);
+        compactCpuLoad.UpdateValue(data.CpuLoad);
+        // Temperature uses a 0–100 °C scale. Missing readings leave the track empty.
+        compactCpuTemperature.UpdateValue(data.CpuCoreMax ?? data.CpuPackage);
+        compactGpuTemperature.UpdateValue(data.GpuCore);
+        compactGpuLoad.UpdateValue(data.VramLoad);
+        compactRamLoad.UpdateValue(data.RamLoad);
         timer.Start();
     }
 
@@ -334,7 +447,9 @@ internal sealed class MonitorWindow : Form
         trayIcon.Visible = false;
         trayIcon.Dispose();
         trayImage.Dispose();
+        brandImage.Dispose();
         trayMenu.Dispose();
+        compactMenu.Dispose();
         timer.Dispose();
         help.Dispose();
         if (pendingSample == null || pendingSample.IsCompleted)
@@ -363,21 +478,27 @@ internal sealed class MonitorWindow : Form
     private void AddTitleButton(int x, TitleAction action, string caption, Action invoke)
     {
         var button = new CaptionButton(action) { AccessibleName = caption,
-            Bounds = new Rectangle(x, 7, 30, 29), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            Bounds = new Rectangle(x, 1, 30, 29), Anchor = AnchorStyles.Top | AnchorStyles.Right };
         button.Click += delegate { invoke(); };
-        Controls.Add(button);
+        titlebar.Controls.Add(button);
         help.SetToolTip(button, caption);
     }
 
     private Panel AddCard(int y, int height, out Panel body)
     {
-        var panel = new Panel { Bounds = new Rectangle(14, y, 320, height), BackColor = Surface,
+        var panel = new Panel { Bounds = new Rectangle(14, y, ClientSize.Width - 28, height), BackColor = Surface,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-        body = new Panel { Bounds = new Rectangle(0, 0, 320, height),
+        body = new Panel { Bounds = new Rectangle(0, 0, panel.ClientSize.Width, height),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         panel.Controls.Add(body);
         Controls.Add(panel);
         return panel;
+    }
+
+    private static Icon ReadIcon(Size size)
+    {
+        using (Stream stream = typeof(MonitorWindow).Assembly.GetManifestResourceStream("HardwareFloat.Tray.ico"))
+            return new Icon(stream, size);
     }
 
     private static FontFamily InstalledFont(params string[] names)
@@ -403,9 +524,16 @@ internal sealed class MonitorWindow : Form
         return label;
     }
 
-    private static Meter AddMeter(Control parent, int y, Color color)
+    private Label AddCompactLabel(string text, int y)
     {
-        var meter = new Meter(color) { Bounds = new Rectangle(12, y, 296, 3), BackColor = Track,
+        Label label = AddLabel(compactPanel, text, 2, y, 29, 15, 8, Ink, bold: true);
+        label.MouseDown += DragWindow;
+        return label;
+    }
+
+    private static Meter AddMeter(Control parent, int y, Color color, int left = 12, int right = 12)
+    {
+        var meter = new Meter(color) { Bounds = new Rectangle(left, y, parent.ClientSize.Width - left - right, 3), BackColor = Track,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         parent.Controls.Add(meter);
         return meter;
@@ -413,6 +541,7 @@ internal sealed class MonitorWindow : Form
 
     private static string Percent(double? value) { return value.HasValue ? value.Value.ToString("0") + "%" : "—"; }
     private static string Celsius(double? value) { return value.HasValue ? value.Value.ToString("0") + " °C" : "—"; }
+    private static string Frequency(double? mhz) { return mhz.HasValue ? (mhz.Value / 1000).ToString("0.00") + " GHz" : "—"; }
     private static string Capacity(double? used, double? total)
     {
         return used.HasValue && total.HasValue ? string.Format("{0:0.0} / {1:0.0} GiB", used.Value, total.Value) : "—";
@@ -430,6 +559,12 @@ internal sealed class MonitorWindow : Form
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool ChangeWindowMessageFilterEx(IntPtr handle, uint message, uint action, IntPtr details);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SizingRectangle
+    {
+        public int Left, Top, Right, Bottom;
+    }
 
     private enum TitleAction { Tray, Minimize, Close }
 
