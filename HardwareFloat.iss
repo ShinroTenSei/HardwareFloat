@@ -39,6 +39,7 @@ Source: "HardwareFloat.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "HardwareFloat.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "docs\hardwarefloat-preview.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion

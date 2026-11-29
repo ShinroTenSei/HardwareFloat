@@ -8,11 +8,25 @@ HardwareFloat 是一个 Windows 半透明硬件浮窗，默认常驻屏幕右上
 
 没有检测到受支持的显卡时，浮窗会收起显卡一栏，继续显示 CPU 和内存。只有核显的电脑会显示驱动提供的读数，缺少独立显存数据时，使用率显示为 `—`。
 
+## 浮窗示例
+
+![HardwareFloat 实测浮窗，显示 CPU、显卡和内存读数](docs/hardwarefloat-preview.png)
+
+- **看 CPU 温度。** 图中 CPU 整体使用率为 9%，当前最热的核心为 64 °C。把鼠标移到 `核心最高 64 °C` 上，可以查看各核心的读数。
+- **看显存占用。** 图中显卡的 8.0 GiB 独立显存已用约 3.9 GiB，浮窗显示为 48%。显卡核心为 46 °C，显存芯片为 52 °C，两项温度可分别查看。
+- **看内存占用。** 图中系统物理内存已用 42.4 GiB，总容量为 63.7 GiB，浮窗显示为 67%。
+
 ## 运行
 
 在 x64 Windows 10（1809 或更新版本）或 Windows 11 上双击 `HardwareFloat-Setup-1.0.0-x64.exe`。安装后从开始菜单打开 HardwareFloat。程序需要 Windows 自带的 .NET Framework 4.7.2 或更新版本。
 
 要显示 CPU 核心温度，请在安装时勾选官方签名版 [PawnIO](https://pawnio.eu/) 驱动。如果浮窗随后显示“管理员授权测温”，点击并同意 Windows 提示即可。可用的温度和显存读数取决于具体硬件及驱动。可以在 Windows 的“已安装的应用”中卸载 HardwareFloat。PawnIO 是单独安装的共享驱动，可以在同处单独卸载。
+
+已有便携程序或自己从源码构建时，可以在程序目录用 PowerShell 启动浮窗。
+
+```powershell
+.\HardwareFloat.exe
+```
 
 ## 从源码构建
 
