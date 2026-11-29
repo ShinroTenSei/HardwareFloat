@@ -116,7 +116,6 @@ internal sealed class MonitorWindow : Form
     private readonly Label compactCpuLabel, compactGpuLabel, compactRamLabel;
     private readonly LinkLabel elevate;
     private readonly Meter cpuMeter, cpuTemperatureMeter, vramMeter, gpuTemperatureMeter, ramMeter;
-    private readonly Meter compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad;
     private readonly NotifyIcon trayIcon;
     private readonly Icon trayImage;
     private readonly Bitmap brandImage;
@@ -176,9 +175,6 @@ internal sealed class MonitorWindow : Form
         cpu.Controls.Add(elevate);
         elevate.BringToFront();
         help.SetToolTip(elevate, "启用 CPU 核心频率和温度读数");
-        cpuMeter = AddMeter(cpu, 56, Blue);
-        cpuTemperatureMeter = AddMeter(cpu, 62, Red, temperature: true);
-
         gpuCard = AddCard(147, 123, out gpuBody);
         Panel gpu = gpuBody;
         AddLabel(gpu, "显存使用率", 12, 4, 132, 25, 11, Green);
@@ -187,8 +183,6 @@ internal sealed class MonitorWindow : Form
         gpuName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         vramUsage = AddLabel(gpu, "—", 12, 47, 96, 29, 17, Ink, bold: true);
         gpuTemperature = AddLabel(gpu, "—", 108, 47, 220, 29, 11, Muted, right: true);
-        vramMeter = AddMeter(gpu, 79, Green);
-        gpuTemperatureMeter = AddMeter(gpu, 85, Red, temperature: true);
         vramSize = AddLabel(gpu, "—", 12, 91, 316, 24, 10, Muted);
         vramSize.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         vramSize.AutoEllipsis = true;
@@ -198,25 +192,19 @@ internal sealed class MonitorWindow : Form
         AddLabel(ram, "内存使用率", 12, 2, 132, 23, 11, Lavender);
         ramUsage = AddLabel(ram, "—", 12, 23, 96, 28, 17, Ink, bold: true);
         ramSize = AddLabel(ram, "—", 108, 23, 220, 28, 11, Muted, right: true);
-        ramMeter = AddMeter(ram, 52, Lavender);
-
-        compactPanel = new Panel { Bounds = new Rectangle(7, 7, 354, 54),
+        compactPanel = new Panel { Bounds = new Rectangle(7, 4, 354, 58),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Visible = false };
         Controls.Add(compactPanel);
         compactPanel.MouseDown += DragWindow;
         compactCpuLabel = AddCompactLabel("CPU", 0);
-        compactGpuLabel = AddCompactLabel("GPU", 18);
-        compactRamLabel = AddCompactLabel("RAM", 36);
-        compactCpuLoad = AddMeter(compactPanel, 3, Blue, 33, 5);
-        compactCpuTemperature = AddMeter(compactPanel, 9, Red, 33, 5, temperature: true);
-        compactGpuLoad = AddMeter(compactPanel, 21, Green, 33, 5);
-        compactGpuTemperature = AddMeter(compactPanel, 27, Red, 33, 5, temperature: true);
-        compactRamLoad = AddMeter(compactPanel, 42, Lavender, 33, 5);
-        foreach (Meter meter in new[] { compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad })
-        {
-            meter.BackColor = CompactTrack;
-            meter.MouseDown += DragWindow;
-        }
+        compactGpuLabel = AddCompactLabel("GPU", 22);
+        compactRamLabel = AddCompactLabel("RAM", 44);
+
+        cpuMeter = AddMeter(Blue);
+        cpuTemperatureMeter = AddMeter(Red, temperature: true);
+        vramMeter = AddMeter(Green);
+        gpuTemperatureMeter = AddMeter(Red, temperature: true);
+        ramMeter = AddMeter(Lavender);
 
         compactMenu = new ContextMenuStrip { Font = Font };
         compactMenu.Items.Add("展开常规窗口", null, delegate { Size = new Size(ScalePixels(368), expandedHeight); });
@@ -406,7 +394,10 @@ internal sealed class MonitorWindow : Form
         cpuCard.Visible = !compact;
         ramCard.Visible = !compact;
         gpuCard.Visible = !compact && hasGpu;
+        vramMeter.Visible = hasGpu;
+        gpuTemperatureMeter.Visible = hasGpu;
         compactPanel.Visible = compact;
+        ContextMenuStrip = compact ? compactMenu : null;
         if (compact)
             FitCompactReadings();
         else
@@ -420,22 +411,18 @@ internal sealed class MonitorWindow : Form
     private void FitCompactReadings()
     {
         compactGpuLabel.Visible = hasGpu;
-        compactGpuLoad.Visible = hasGpu;
-        compactGpuTemperature.Visible = hasGpu;
-        compactPanel.Height = ScalePixels(hasGpu ? 54 : 36);
         int labelWidth = Math.Max(ScalePixels(36), TextRenderer.MeasureText("RAM", compactRamLabel.Font).Width + ScalePixels(2));
-        int barLeft = labelWidth + ScalePixels(6);
-        int barWidth = Math.Max(1, compactPanel.ClientSize.Width - barLeft - ScalePixels(5));
-        int ramTop = hasGpu ? 36 : 18;
-        compactCpuLabel.SetBounds(ScalePixels(2), 0, labelWidth, ScalePixels(15));
-        compactGpuLabel.SetBounds(ScalePixels(2), ScalePixels(18), labelWidth, ScalePixels(15));
-        compactRamLabel.SetBounds(ScalePixels(2), ScalePixels(ramTop), labelWidth, ScalePixels(15));
-        int barHeight = ScalePixels(4);
-        compactCpuLoad.SetBounds(barLeft, ScalePixels(3), barWidth, barHeight);
-        compactCpuTemperature.SetBounds(barLeft, ScalePixels(9), barWidth, barHeight);
-        compactGpuLoad.SetBounds(barLeft, ScalePixels(21), barWidth, barHeight);
-        compactGpuTemperature.SetBounds(barLeft, ScalePixels(27), barWidth, barHeight);
-        compactRamLoad.SetBounds(barLeft, ScalePixels(ramTop + 6), barWidth, barHeight);
+        int ramTop = hasGpu ? 44 : 22;
+        compactCpuLabel.SetBounds(ScalePixels(2), 0, labelWidth, ScalePixels(14));
+        compactGpuLabel.SetBounds(ScalePixels(2), ScalePixels(22), labelWidth, ScalePixels(14));
+        compactRamLabel.SetBounds(ScalePixels(2), ScalePixels(ramTop), labelWidth, ScalePixels(14));
+        compactPanel.Height = compactRamLabel.Bottom;
+        int top = compactPanel.Top;
+        PlaceMeter(cpuMeter, top + ScalePixels(14));
+        PlaceMeter(cpuTemperatureMeter, top + ScalePixels(18));
+        PlaceMeter(vramMeter, top + ScalePixels(36));
+        PlaceMeter(gpuTemperatureMeter, top + ScalePixels(40));
+        PlaceMeter(ramMeter, top + ScalePixels(ramTop + 14));
     }
 
     private void FitCards()
@@ -450,6 +437,12 @@ internal sealed class MonitorWindow : Form
         ramCard.Top = (hasGpu ? gpuCard.Bottom : cpuCard.Bottom) + cardGap;
         ramCard.Height = ramHeight + Math.Max(0, extra - perCard * (hasGpu ? 2 : 1));
         ramBody.Top = (ramCard.Height - ramHeight) / 2;
+
+        PlaceMeter(cpuMeter, cpuCard.Top + cpuBody.Top + ScalePixels(56));
+        PlaceMeter(cpuTemperatureMeter, cpuCard.Top + cpuBody.Top + ScalePixels(62));
+        PlaceMeter(vramMeter, gpuCard.Top + gpuBody.Top + ScalePixels(79));
+        PlaceMeter(gpuTemperatureMeter, gpuCard.Top + gpuBody.Top + ScalePixels(85));
+        PlaceMeter(ramMeter, ramCard.Top + ramBody.Top + ScalePixels(52));
     }
 
     private async void RefreshReadings(object sender, EventArgs e)
@@ -509,11 +502,6 @@ internal sealed class MonitorWindow : Form
         vramMeter.UpdatePercent(data.VramLoad);
         gpuTemperatureMeter.UpdateCelsius(data.GpuCore);
         ramMeter.UpdatePercent(data.RamLoad);
-        compactCpuLoad.UpdatePercent(data.CpuLoad);
-        compactCpuTemperature.UpdateCelsius(cpuHeat);
-        compactGpuLoad.UpdatePercent(data.VramLoad);
-        compactGpuTemperature.UpdateCelsius(data.GpuCore);
-        compactRamLoad.UpdatePercent(data.RamLoad);
     }
 
     private void RestartAsAdministrator(object sender, LinkLabelLinkClickedEventArgs e)
@@ -620,12 +608,18 @@ internal sealed class MonitorWindow : Form
         return label;
     }
 
-    private static Meter AddMeter(Control parent, int y, Color color, int left = 12, int right = 12, bool temperature = false)
+    private Meter AddMeter(Color color, bool temperature = false)
     {
-        var meter = new Meter(color, temperature) { Bounds = new Rectangle(left, y, parent.ClientSize.Width - left - right, 4), BackColor = Track,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-        parent.Controls.Add(meter);
+        var meter = new Meter(color, temperature);
+        Controls.Add(meter);
+        meter.BringToFront();
         return meter;
+    }
+
+    private void PlaceMeter(Meter meter, int top)
+    {
+        meter.BackColor = compact ? CompactTrack : Track;
+        meter.SetBounds(0, top, ClientSize.Width, ScalePixels(compact ? 3 : 4));
     }
 
     private static string Percent(double? value, string format = "0")
@@ -751,6 +745,14 @@ internal sealed class MonitorWindow : Form
             Invalidate();
         }
 
+        protected override void WndProc(ref Message message)
+        {
+            if (message.Msg == 0x84) // WM_NCHITTEST: keep the window resize edges interactive.
+                message.Result = new IntPtr(-1); // HTTRANSPARENT
+            else
+                base.WndProc(ref message);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -758,16 +760,15 @@ internal sealed class MonitorWindow : Form
                 return;
 
             bool full = fraction >= 1.0;
-            int endpointWidth = temperature && !full ? Math.Min(Width, (int)Math.Ceiling(2 * DeviceDpi / 96.0)) : 0;
             // Rounding to a pixel must never show a full bar before the reading reaches its limit.
-            int fillWidth = full ? Width : Math.Min(Width - Math.Max(1, endpointWidth), (int)Math.Round(Width * fraction));
+            int fillWidth = full ? Width : Math.Min(Width - 1, (int)Math.Round(Width * fraction));
             using (var brush = new SolidBrush(BackColor))
                 e.Graphics.FillRectangle(brush, fillWidth, 0, Width - fillWidth, Height);
             using (var brush = new SolidBrush(accent))
                 e.Graphics.FillRectangle(brush, 0, 0, fillWidth, Height);
-            if (endpointWidth > 0)
+            if (temperature && !full)
                 using (var brush = new SolidBrush(TemperatureEndpoint))
-                    e.Graphics.FillRectangle(brush, Width - endpointWidth, 0, endpointWidth, Height);
+                    e.Graphics.FillRectangle(brush, Width - 1, 0, 1, Height);
         }
     }
 }
