@@ -30,6 +30,7 @@ internal static class Program
                     "Administrator=" + HardwareSampler.IsAdministrator(),
                     "CPU usage %=" + Number(s.CpuLoad), "CPU highest core °C=" + Number(s.CpuCoreMax),
                     "CPU package °C=" + Number(s.CpuPackage), "CPU highest core MHz=" + Number(s.CpuClockMaxMHz),
+                    "CPU session peak MHz=" + Number(s.CpuClockPeakMHz),
                     "RAM usage %=" + Number(s.RamLoad),
                     "GPU=" + (s.GpuName ?? "unavailable"), "GPU core °C=" + Number(s.GpuCore),
                     "VRAM usage %=" + Number(s.VramLoad), "VRAM used GiB=" + Number(s.VramUsed),
@@ -166,7 +167,7 @@ internal sealed class MonitorWindow : Form
         AddLabel(cpu, "CPU 使用率", 12, 4, 130, 22, 11, Blue);
         cpuUsage = AddLabel(cpu, "—", 12, 27, 80, 28, 17, Ink, bold: true);
         cpuTemperature = AddLabel(cpu, "核心最高  —", 92, 27, 236, 28, 11, Muted, right: true);
-        cpuFrequency = AddLabel(cpu, "核心最高频率  —", 12, 75, 316, 23, 11, Muted);
+        cpuFrequency = AddLabel(cpu, Frequency(null, null), 12, 75, 326, 23, 11, Muted);
         cpuFrequency.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         elevate = new LinkLabel { Text = "管理员授权", Bounds = new Rectangle(144, 4, 184, 25), TextAlign = ContentAlignment.MiddleRight,
             LinkColor = Blue, ActiveLinkColor = Ink, Font = cpuFrequency.Font, Visible = false, TabStop = true,
@@ -177,7 +178,7 @@ internal sealed class MonitorWindow : Form
         help.SetToolTip(elevate, "启用 CPU 核心频率和温度读数");
         gpuCard = AddCard(156, 129, out gpuBody);
         Panel gpu = gpuBody;
-        AddLabel(gpu, "显存使用率", 12, 4, 132, 22, 11, Green);
+        AddLabel(gpu, "GPU", 12, 4, 132, 22, 11, Green);
         gpuName = AddLabel(gpu, "正在读取显卡", 12, 27, 316, 22, 10, Muted);
         gpuName.AutoEllipsis = true;
         gpuName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -474,8 +475,9 @@ internal sealed class MonitorWindow : Form
         cpuTemperature.Text = (data.CpuCoreMax.HasValue || !data.CpuPackage.HasValue ? "核心最高  " : "封装温度  ") +
             Celsius(data.CpuCoreMax ?? data.CpuPackage);
         help.SetToolTip(cpuTemperature, data.CoreDetails ?? "最高核心温度，缺少核心读数时显示封装温度");
-        cpuFrequency.Text = "核心最高频率  " + Frequency(data.CpuClockMaxMHz);
-        help.SetToolTip(cpuFrequency, data.CpuClockDetails ?? "需要硬件支持和管理员授权");
+        cpuFrequency.Text = Frequency(data.CpuClockMaxMHz, data.CpuClockPeakMHz);
+        help.SetToolTip(cpuFrequency, "Current fastest core / peak since launch" +
+            (data.CpuClockDetails == null ? "" : "\r\n\r\n" + data.CpuClockDetails));
         elevate.Visible = !administrator && (!data.CpuClockMaxMHz.HasValue ||
             (!data.CpuCoreMax.HasValue && !data.CpuPackage.HasValue));
 
@@ -645,7 +647,12 @@ internal sealed class MonitorWindow : Form
             return "<100 °C";
         return celsius.ToString("0.#") + " °C";
     }
-    private static string Frequency(double? mhz) { return mhz.HasValue ? (mhz.Value / 1000).ToString("0.00") + " GHz" : "—"; }
+    private static string Frequency(double? currentMHz, double? peakMHz)
+    {
+        string current = currentMHz.HasValue ? (currentMHz.Value / 1000).ToString("0.0") : "—";
+        string peak = peakMHz.HasValue ? (peakMHz.Value / 1000).ToString("0.0") : "—";
+        return "当前频率/最高频率  " + current + "/" + peak + "GHz";
+    }
     private static string Capacity(double? used, double? total)
     {
         return used.HasValue && total.HasValue ? string.Format("{0:0.0} / {1:0.0} GiB", used.Value, total.Value) : "—";

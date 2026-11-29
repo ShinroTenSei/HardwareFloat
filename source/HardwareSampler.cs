@@ -8,7 +8,7 @@ using LibreHardwareMonitor.Hardware;
 
 internal sealed class Snapshot
 {
-    public double? CpuLoad, CpuCoreMax, CpuPackage, CpuClockMaxMHz, RamLoad, RamUsed, RamTotal;
+    public double? CpuLoad, CpuCoreMax, CpuPackage, CpuClockMaxMHz, CpuClockPeakMHz, RamLoad, RamUsed, RamTotal;
     public double? GpuCore, VramLoad, VramUsed, VramTotal;
     public string GpuName, CoreDetails, CpuClockDetails, SensorError;
 }
@@ -21,6 +21,7 @@ internal sealed class HardwareSampler : IDisposable
     private bool opened;
     private bool gpuDiscoveryAttempted;
     private ulong? previousIdle, previousTotal;
+    private double? peakCpuClockMHz;
 
     public static bool IsAdministrator()
     {
@@ -92,6 +93,9 @@ internal sealed class HardwareSampler : IDisposable
         {
             result.SensorError = "CPU: " + error.GetType().Name + ": " + error.Message;
         }
+        if (result.CpuClockMaxMHz > peakCpuClockMHz.GetValueOrDefault())
+            peakCpuClockMHz = result.CpuClockMaxMHz;
+        result.CpuClockPeakMHz = peakCpuClockMHz;
 
         if (!opened)
             return result;
