@@ -32,7 +32,7 @@ HardwareFloat 是一个 Windows 半透明硬件浮窗，默认显示在屏幕右
 
 ## 运行
 
-在 x64 Windows 10（1809 或更新版本）或 Windows 11 上双击 `HardwareFloat-Setup-1.2.6-x64.exe`。安装后从开始菜单打开 HardwareFloat。程序需要 Windows 自带的 .NET Framework 4.7.2 或更新版本。
+在 x64 Windows 10（1809 或更新版本）或 Windows 11 上双击 `HardwareFloat-Setup-1.2.7-x64.exe`。安装后从开始菜单打开 HardwareFloat。程序需要 Windows 自带的 .NET Framework 4.7.2 或更新版本。
 
 CPU 核心温度和频率可能需要官方签名版 [PawnIO](https://pawnio.eu/) 驱动和管理员权限。可在安装时勾选驱动，看到“管理员授权”后点击并同意 Windows 提示。可用的读数取决于具体硬件及驱动。可以在 Windows 的“已安装的应用”中卸载 HardwareFloat，PawnIO 可在同处单独卸载。
 

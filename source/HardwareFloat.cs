@@ -131,7 +131,7 @@ internal sealed class MonitorWindow : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(368, 354);
+        ClientSize = new Size(368, 375);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Text = "HardwareFloat";
@@ -161,12 +161,12 @@ internal sealed class MonitorWindow : Form
         AddTitleButton(324, TitleAction.Close, "关闭浮窗（Esc）", Close);
         KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
 
-        cpuCard = AddCard(45, 94, out cpuBody);
+        cpuCard = AddCard(45, 103, out cpuBody);
         Panel cpu = cpuBody;
-        AddLabel(cpu, "CPU 使用率", 12, 4, 130, 25, 11, Blue);
+        AddLabel(cpu, "CPU 使用率", 12, 4, 130, 22, 11, Blue);
         cpuUsage = AddLabel(cpu, "—", 12, 27, 80, 28, 17, Ink, bold: true);
         cpuTemperature = AddLabel(cpu, "核心最高  —", 92, 27, 236, 28, 11, Muted, right: true);
-        cpuFrequency = AddLabel(cpu, "核心最高频率  —", 12, 68, 316, 23, 11, Muted);
+        cpuFrequency = AddLabel(cpu, "核心最高频率  —", 12, 75, 316, 23, 11, Muted);
         cpuFrequency.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         elevate = new LinkLabel { Text = "管理员授权", Bounds = new Rectangle(144, 4, 184, 25), TextAlign = ContentAlignment.MiddleRight,
             LinkColor = Blue, ActiveLinkColor = Ink, Font = cpuFrequency.Font, Visible = false, TabStop = true,
@@ -175,30 +175,30 @@ internal sealed class MonitorWindow : Form
         cpu.Controls.Add(elevate);
         elevate.BringToFront();
         help.SetToolTip(elevate, "启用 CPU 核心频率和温度读数");
-        gpuCard = AddCard(147, 123, out gpuBody);
+        gpuCard = AddCard(156, 129, out gpuBody);
         Panel gpu = gpuBody;
-        AddLabel(gpu, "显存使用率", 12, 4, 132, 25, 11, Green);
+        AddLabel(gpu, "显存使用率", 12, 4, 132, 22, 11, Green);
         gpuName = AddLabel(gpu, "正在读取显卡", 12, 27, 316, 22, 10, Muted);
         gpuName.AutoEllipsis = true;
         gpuName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        vramUsage = AddLabel(gpu, "—", 12, 47, 96, 29, 17, Ink, bold: true);
-        gpuTemperature = AddLabel(gpu, "—", 108, 47, 220, 29, 11, Muted, right: true);
-        vramSize = AddLabel(gpu, "—", 12, 91, 316, 24, 10, Muted);
+        vramUsage = AddLabel(gpu, "—", 12, 51, 96, 29, 17, Ink, bold: true);
+        gpuTemperature = AddLabel(gpu, "—", 108, 51, 220, 29, 11, Muted, right: true);
+        vramSize = AddLabel(gpu, "—", 12, 100, 316, 24, 10, Muted);
         vramSize.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         vramSize.AutoEllipsis = true;
 
-        ramCard = AddCard(278, 62, out ramBody);
+        ramCard = AddCard(293, 68, out ramBody);
         Panel ram = ramBody;
         AddLabel(ram, "内存使用率", 12, 2, 132, 23, 11, Lavender);
-        ramUsage = AddLabel(ram, "—", 12, 23, 96, 28, 17, Ink, bold: true);
-        ramSize = AddLabel(ram, "—", 108, 23, 220, 28, 11, Muted, right: true);
-        compactPanel = new Panel { Bounds = new Rectangle(7, 4, 354, 58),
+        ramUsage = AddLabel(ram, "—", 12, 26, 96, 28, 17, Ink, bold: true);
+        ramSize = AddLabel(ram, "—", 108, 26, 220, 28, 11, Muted, right: true);
+        compactPanel = new Panel { Bounds = new Rectangle(7, 4, 354, 71),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Visible = false };
         Controls.Add(compactPanel);
         compactPanel.MouseDown += DragWindow;
         compactCpuLabel = AddCompactLabel("CPU", 0);
-        compactGpuLabel = AddCompactLabel("GPU", 22);
-        compactRamLabel = AddCompactLabel("RAM", 44);
+        compactGpuLabel = AddCompactLabel("GPU", 28);
+        compactRamLabel = AddCompactLabel("RAM", 56);
 
         cpuMeter = AddMeter(Blue);
         cpuTemperatureMeter = AddMeter(Red, temperature: true);
@@ -338,7 +338,7 @@ internal sealed class MonitorWindow : Form
 
     private int CompactHeight()
     {
-        return ScalePixels(hasGpu ? 68 : 50);
+        return ScalePixels(hasGpu ? 86 : 58);
     }
 
     private int DetailedMinimumHeight()
@@ -412,17 +412,18 @@ internal sealed class MonitorWindow : Form
     {
         compactGpuLabel.Visible = hasGpu;
         int labelWidth = Math.Max(ScalePixels(36), TextRenderer.MeasureText("RAM", compactRamLabel.Font).Width + ScalePixels(2));
-        int ramTop = hasGpu ? 44 : 22;
-        compactCpuLabel.SetBounds(ScalePixels(2), 0, labelWidth, ScalePixels(14));
-        compactGpuLabel.SetBounds(ScalePixels(2), ScalePixels(22), labelWidth, ScalePixels(14));
-        compactRamLabel.SetBounds(ScalePixels(2), ScalePixels(ramTop), labelWidth, ScalePixels(14));
+        int ramTop = hasGpu ? 56 : 28;
+        compactCpuLabel.SetBounds(ScalePixels(2), 0, labelWidth, ScalePixels(15));
+        compactGpuLabel.SetBounds(ScalePixels(2), ScalePixels(28), labelWidth, ScalePixels(15));
+        compactRamLabel.SetBounds(ScalePixels(2), ScalePixels(ramTop), labelWidth, ScalePixels(15));
         compactPanel.Height = compactRamLabel.Bottom;
-        int top = compactPanel.Top;
-        PlaceMeter(cpuMeter, top + ScalePixels(14));
-        PlaceMeter(cpuTemperatureMeter, top + ScalePixels(18));
-        PlaceMeter(vramMeter, top + ScalePixels(36));
-        PlaceMeter(gpuTemperatureMeter, top + ScalePixels(40));
-        PlaceMeter(ramMeter, top + ScalePixels(ramTop + 14));
+        int labelGap = ScalePixels(4);
+        int top = compactPanel.Top + labelGap;
+        PlaceMeter(cpuMeter, top + compactCpuLabel.Bottom);
+        PlaceMeter(cpuTemperatureMeter, cpuMeter.Top + ScalePixels(4));
+        PlaceMeter(vramMeter, top + compactGpuLabel.Bottom);
+        PlaceMeter(gpuTemperatureMeter, vramMeter.Top + ScalePixels(4));
+        PlaceMeter(ramMeter, top + compactRamLabel.Bottom);
     }
 
     private void FitCards()
@@ -438,11 +439,17 @@ internal sealed class MonitorWindow : Form
         ramCard.Height = ramHeight + Math.Max(0, extra - perCard * (hasGpu ? 2 : 1));
         ramBody.Top = (ramCard.Height - ramHeight) / 2;
 
-        PlaceMeter(cpuMeter, cpuCard.Top + cpuBody.Top + ScalePixels(56));
-        PlaceMeter(cpuTemperatureMeter, cpuCard.Top + cpuBody.Top + ScalePixels(62));
-        PlaceMeter(vramMeter, gpuCard.Top + gpuBody.Top + ScalePixels(79));
-        PlaceMeter(gpuTemperatureMeter, gpuCard.Top + gpuBody.Top + ScalePixels(85));
-        PlaceMeter(ramMeter, ramCard.Top + ramBody.Top + ScalePixels(52));
+        int labelGap = ScalePixels(5);
+        int cpuTop = cpuCard.Top + cpuBody.Top;
+        int gpuTop = gpuCard.Top + gpuBody.Top;
+        int ramTop = ramCard.Top + ramBody.Top;
+        PlaceMeter(cpuMeter, cpuTop + Math.Max(cpuUsage.Bottom, cpuTemperature.Bottom) + labelGap);
+        PlaceMeter(cpuTemperatureMeter, cpuMeter.Top + ScalePixels(6));
+        cpuFrequency.Top = cpuTemperatureMeter.Bottom - cpuTop + labelGap;
+        PlaceMeter(vramMeter, gpuTop + Math.Max(vramUsage.Bottom, gpuTemperature.Bottom) + labelGap);
+        PlaceMeter(gpuTemperatureMeter, vramMeter.Top + ScalePixels(6));
+        vramSize.Top = gpuTemperatureMeter.Bottom - gpuTop + labelGap;
+        PlaceMeter(ramMeter, ramTop + Math.Max(ramUsage.Bottom, ramSize.Bottom) + labelGap);
     }
 
     private async void RefreshReadings(object sender, EventArgs e)
