@@ -1,5 +1,7 @@
 # HardwareFloat
 
+[![赞助（待开放）](https://img.shields.io/badge/%E8%B5%9E%E5%8A%A9-%E5%BE%85%E5%BC%80%E6%94%BE-ea4aaa?logo=githubsponsors&logoColor=white)](#赞助)
+
 HardwareFloat 是一个 Windows 半透明硬件浮窗，默认显示在屏幕右上角，约每半秒读取一次硬件。拖动标题栏可以移动，拖动边缘或四角可以调整大小。重复启动会恢复已有浮窗。
 
 - **CPU** 显示整体使用率、当前频率与最高频率，以及最高核心温度。电脑只提供 CPU 封装温度时，界面会标注为「封装温度」。把鼠标停在频率或温度读数上，可以查看可用的各核心读数。
@@ -49,6 +51,10 @@ CPU 核心温度和频率可能需要官方签名版 [PawnIO](https://pawnio.eu/
 要生成安装包，运行 `./Build-Installer.ps1 -InnoCompiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'`，将路径改为你的 Inno Setup 6.7 或更新版本的编译器位置。安装包输出到 `dist`。
 
 程序和安装包的版本号来自 `VERSION`。每个版本的改动见 [更新记录](CHANGELOG.md)。
+
+## 赞助
+
+HardwareFloat 达到 500 Stars 后开放赞助，届时会在这里公布赞助入口。
 
 ## 许可
 
