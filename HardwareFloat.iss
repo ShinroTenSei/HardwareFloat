@@ -1,5 +1,3 @@
-#define AppVersion "1.0.0"
-
 [Setup]
 AppId={{D98153A7-DA7D-4256-9B20-9EC59270770C}
 AppName=HardwareFloat
@@ -39,6 +37,7 @@ Source: "HardwareFloat.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "HardwareFloat.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "docs\hardwarefloat-preview.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion

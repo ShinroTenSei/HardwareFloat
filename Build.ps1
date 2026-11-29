@@ -5,6 +5,8 @@ $dependencyDirectory = Join-Path $PSScriptRoot 'lib'
 $library = Join-Path $dependencyDirectory 'LibreHardwareMonitorLib.dll'
 $output = Join-Path $PSScriptRoot 'HardwareFloat.exe'
 $manifest = Join-Path $source 'HardwareFloat.manifest'
+$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must use a major.minor.patch version.' }
 
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw '.NET Framework C# compiler was not found.' }
 
@@ -35,8 +37,18 @@ if ($missing) {
     } finally { Remove-Item -LiteralPath $archive -Force }
 }
 
-$arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
-    "/win32manifest:$manifest", "/out:$output", "/reference:$library", '/reference:System.Drawing.dll',
-    '/reference:System.Windows.Forms.dll', (Join-Path $source 'HardwareFloat.cs'), (Join-Path $source 'HardwareSampler.cs'))
-& $compiler @arguments
-if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }
+$versionSource = Join-Path ([IO.Path]::GetTempPath()) ('HardwareFloat-' + [Guid]::NewGuid() + '.cs')
+try {
+    @"
+using System.Reflection;
+[assembly: AssemblyTitle("HardwareFloat")]
+[assembly: AssemblyVersion("$version.0")]
+[assembly: AssemblyFileVersion("$version.0")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -LiteralPath $versionSource -Encoding Ascii
+    $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
+        "/win32manifest:$manifest", "/out:$output", "/reference:$library", '/reference:System.Drawing.dll',
+        '/reference:System.Windows.Forms.dll', (Join-Path $source 'HardwareFloat.cs'), (Join-Path $source 'HardwareSampler.cs'), $versionSource)
+    & $compiler @arguments
+    if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }
+} finally { Remove-Item -LiteralPath $versionSource -Force -ErrorAction SilentlyContinue }

@@ -21,5 +21,6 @@ if ((Get-FileHash -LiteralPath $driver -Algorithm SHA256).Hash -ne $expected -or
     throw 'PawnIO installer verification failed.'
 }
 
-& $InnoCompiler '/Qp' (Join-Path $PSScriptRoot 'HardwareFloat.iss')
+$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
+& $InnoCompiler '/Qp' "/DAppVersion=$version" (Join-Path $PSScriptRoot 'HardwareFloat.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)." }
