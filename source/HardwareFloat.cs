@@ -109,7 +109,7 @@ internal sealed class MonitorWindow : Form
     private readonly Panel titlebar, compactPanel;
     private readonly Panel cpuCard, gpuCard, ramCard;
     private readonly Panel cpuBody, gpuBody, ramBody;
-    private readonly Label compactGpuLabel, compactRamLabel;
+    private readonly Label compactCpuLabel, compactGpuLabel, compactRamLabel;
     private readonly LinkLabel elevate;
     private readonly Meter cpuMeter, vramMeter, ramMeter;
     private readonly Meter compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad;
@@ -117,8 +117,10 @@ internal sealed class MonitorWindow : Form
     private readonly Icon trayImage;
     private readonly Bitmap brandImage;
     private readonly ContextMenuStrip trayMenu, compactMenu;
-    private int cpuHeight, gpuHeight, ramHeight, cardGap, windowMargin, expandedHeight;
+    private int cpuHeight, gpuHeight, ramHeight, cardGap, windowMargin, expandedWidth, expandedHeight;
     private bool layoutReady, compact, hasGpu = true;
+    private bool inSizingLoop, sizingStartedCompact;
+    private bool? sizingMode;
     private Task<Snapshot> pendingSample;
 
     public MonitorWindow()
@@ -195,7 +197,7 @@ internal sealed class MonitorWindow : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Visible = false };
         Controls.Add(compactPanel);
         compactPanel.MouseDown += DragWindow;
-        AddCompactLabel("CPU", 0);
+        compactCpuLabel = AddCompactLabel("CPU", 0);
         compactGpuLabel = AddCompactLabel("GPU", 18);
         compactRamLabel = AddCompactLabel("RAM", 36);
         compactCpuLoad = AddMeter(compactPanel, 3, Blue, 33, 5);
@@ -234,6 +236,7 @@ internal sealed class MonitorWindow : Form
         ramHeight = ramCard.Height;
         cardGap = gpuCard.Top - cpuCard.Bottom;
         windowMargin = cpuCard.Left;
+        expandedWidth = ClientSize.Width;
         expandedHeight = ClientSize.Height;
         layoutReady = true;
         MinimumSize = new Size(ScalePixels(156), ScalePixels(50));
@@ -251,22 +254,31 @@ internal sealed class MonitorWindow : Form
     {
         const int wmNcHitTest = 0x84;
         const int wmSizing = 0x0214;
+        const int wmEnterSizeMove = 0x0231;
+        const int wmExitSizeMove = 0x0232;
         if (Program.RestoreMessage != 0 && message.Msg == Program.RestoreMessage)
         {
             RestoreWindow();
             return;
         }
 
+        if (message.Msg == wmEnterSizeMove)
+        {
+            inSizingLoop = true;
+            sizingStartedCompact = compact;
+            sizingMode = null;
+        }
+        else if (message.Msg == wmExitSizeMove)
+        {
+            inSizingLoop = false;
+            sizingMode = null;
+        }
+
         base.WndProc(ref message);
         if (message.Msg == wmSizing && layoutReady)
         {
             var rectangle = (SizingRectangle)Marshal.PtrToStructure(message.LParam, typeof(SizingRectangle));
-            int height = HeightForWidth(rectangle.Right - rectangle.Left, rectangle.Bottom - rectangle.Top);
-            int edge = message.WParam.ToInt32();
-            if (edge >= 3 && edge <= 5)
-                rectangle.Top = rectangle.Bottom - height;
-            else
-                rectangle.Bottom = rectangle.Top + height;
+            SizeWindowFromEdge(ref rectangle, message.WParam.ToInt32());
             Marshal.StructureToPtr(rectangle, message.LParam, false);
             message.Result = new IntPtr(1);
         }
@@ -338,6 +350,41 @@ internal sealed class MonitorWindow : Form
             Math.Max(DetailedMinimumHeight(), compact ? expandedHeight : height);
     }
 
+    private void SizeWindowFromEdge(ref SizingRectangle rectangle, int edge)
+    {
+        int width = rectangle.Right - rectangle.Left;
+        int height = rectangle.Bottom - rectangle.Top;
+        int wideThreshold = ScalePixels(CompactThreshold);
+        bool movesVertically = edge != 1 && edge != 2;
+        bool startedCompact = inSizingLoop ? sizingStartedCompact : compact;
+        bool shortEnough = movesVertically && height < DetailedMinimumHeight() - ScalePixels(20);
+        bool tallEnough = movesVertically && height > CompactHeight() + ScalePixels(30);
+        bool useCompact = sizingMode ?? (startedCompact ? width < wideThreshold && !tallEnough : width < wideThreshold || shortEnough);
+
+        // Keep a single mode switch per native drag; changing the rectangle also moves the grip.
+        if (inSizingLoop && useCompact != startedCompact)
+            sizingMode = useCompact;
+        if (useCompact)
+        {
+            width = width < wideThreshold ? Math.Max(ScalePixels(156), width) : ScalePixels(176);
+            height = CompactHeight();
+        }
+        else
+        {
+            width = width >= wideThreshold ? width : Math.Max(wideThreshold, expandedWidth);
+            height = Math.Max(DetailedMinimumHeight(), startedCompact ? expandedHeight : height);
+        }
+
+        if (edge == 1 || edge == 4 || edge == 7)
+            rectangle.Left = rectangle.Right - width;
+        else
+            rectangle.Right = rectangle.Left + width;
+        if (edge >= 3 && edge <= 5)
+            rectangle.Top = rectangle.Bottom - height;
+        else
+            rectangle.Bottom = rectangle.Top + height;
+    }
+
     private void LayoutWindow()
     {
         compact = ClientSize.Width < ScalePixels(CompactThreshold);
@@ -346,18 +393,35 @@ internal sealed class MonitorWindow : Form
         ramCard.Visible = !compact;
         gpuCard.Visible = !compact && hasGpu;
         compactPanel.Visible = compact;
-        compactGpuLabel.Visible = hasGpu;
-        compactGpuLoad.Visible = hasGpu;
-        compactGpuTemperature.Visible = hasGpu;
-        compactRamLabel.Top = ScalePixels(hasGpu ? 36 : 18);
-        compactRamLoad.Top = ScalePixels(hasGpu ? 42 : 24);
-        compactPanel.Height = ScalePixels(hasGpu ? 54 : 36);
-
-        if (!compact)
+        if (compact)
+            FitCompactReadings();
+        else
         {
+            expandedWidth = ClientSize.Width;
             expandedHeight = ClientSize.Height;
             FitCards();
         }
+    }
+
+    private void FitCompactReadings()
+    {
+        compactGpuLabel.Visible = hasGpu;
+        compactGpuLoad.Visible = hasGpu;
+        compactGpuTemperature.Visible = hasGpu;
+        compactPanel.Height = ScalePixels(hasGpu ? 54 : 36);
+        int labelWidth = Math.Max(ScalePixels(36), TextRenderer.MeasureText("RAM", compactRamLabel.Font).Width + ScalePixels(2));
+        int barLeft = labelWidth + ScalePixels(6);
+        int barWidth = Math.Max(1, compactPanel.ClientSize.Width - barLeft - ScalePixels(5));
+        int ramTop = hasGpu ? 36 : 18;
+        compactCpuLabel.SetBounds(ScalePixels(2), 0, labelWidth, ScalePixels(15));
+        compactGpuLabel.SetBounds(ScalePixels(2), ScalePixels(18), labelWidth, ScalePixels(15));
+        compactRamLabel.SetBounds(ScalePixels(2), ScalePixels(ramTop), labelWidth, ScalePixels(15));
+        int barHeight = ScalePixels(3);
+        compactCpuLoad.SetBounds(barLeft, ScalePixels(3), barWidth, barHeight);
+        compactCpuTemperature.SetBounds(barLeft, ScalePixels(9), barWidth, barHeight);
+        compactGpuLoad.SetBounds(barLeft, ScalePixels(21), barWidth, barHeight);
+        compactGpuTemperature.SetBounds(barLeft, ScalePixels(27), barWidth, barHeight);
+        compactRamLoad.SetBounds(barLeft, ScalePixels(ramTop + 6), barWidth, barHeight);
     }
 
     private void FitCards()
@@ -625,7 +689,7 @@ internal sealed class MonitorWindow : Form
         private readonly Color accent;
         private double fraction;
 
-        public Meter(Color color) { accent = color; DoubleBuffered = true; }
+        public Meter(Color color) { accent = color; DoubleBuffered = true; ResizeRedraw = true; }
 
         public void UpdateValue(double? value)
         {
