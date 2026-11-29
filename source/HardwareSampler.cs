@@ -1,0 +1,171 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text.RegularExpressions;
+using LibreHardwareMonitor.Hardware;
+
+internal sealed class Snapshot
+{
+    public double? CpuLoad, CpuCoreMax, CpuPackage, RamLoad, RamUsed, RamTotal;
+    public double? GpuCore, VramTemperature, VramLoad, VramUsed, VramTotal;
+    public string GpuName, CoreDetails, SensorError;
+}
+
+internal sealed class HardwareSampler : IDisposable
+{
+    private const double BytesPerGiB = 1073741824.0;
+    private static readonly Regex CoreName = new Regex(@"^(?:(?:CPU )?Core|[PE]-Core)(?: #[0-9]+)?$", RegexOptions.CultureInvariant);
+    private readonly Computer computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true };
+    private bool opened;
+    private ulong? previousIdle, previousTotal;
+
+    public static bool IsAdministrator()
+    {
+        using (var identity = WindowsIdentity.GetCurrent())
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    public Snapshot Read()
+    {
+        var result = new Snapshot();
+        ulong idle, kernel, user;
+        if (GetSystemTimes(out idle, out kernel, out user))
+        {
+            // Windows includes idle time in the kernel count.
+            // shortcut: GetSystemTimes reads one processor group on machines above 64 logical CPUs.
+            ulong total = kernel + user;
+            if (previousTotal.HasValue && total > previousTotal.Value && idle >= previousIdle.Value)
+            {
+                ulong elapsed = total - previousTotal.Value;
+                ulong idleElapsed = idle - previousIdle.Value;
+                if (idleElapsed <= elapsed)
+                    result.CpuLoad = 100.0 * (elapsed - idleElapsed) / elapsed;
+            }
+            previousTotal = total;
+            previousIdle = idle;
+        }
+
+        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+        if (GlobalMemoryStatusEx(ref memory) && memory.TotalPhysical > 0 && memory.AvailablePhysical <= memory.TotalPhysical)
+        {
+            ulong used = memory.TotalPhysical - memory.AvailablePhysical;
+            result.RamLoad = 100.0 * used / memory.TotalPhysical;
+            result.RamUsed = used / BytesPerGiB;
+            result.RamTotal = memory.TotalPhysical / BytesPerGiB;
+        }
+
+        try
+        {
+            if (!opened)
+            {
+                computer.Open();
+                opened = true;
+            }
+
+            foreach (IHardware cpu in computer.Hardware.Where(device => device.HardwareType == HardwareType.Cpu))
+            {
+                cpu.Update();
+                ISensor[] cores = cpu.Sensors.Where(sensor => IsTemperature(sensor) && CoreName.IsMatch(sensor.Name)).ToArray();
+                result.CpuCoreMax = new[] { result.CpuCoreMax, Temperature(cpu, "Core Max"),
+                    cores.Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max() }.Max();
+                result.CpuPackage = new[] { result.CpuPackage, Temperature(cpu, "CPU Package", "Core (Tdie)",
+                    "CPU (Tctl/Tdie)", "Core (Tctl/Tdie)") }.Max();
+
+                if (cores.Length > 0)
+                {
+                    string readings = string.Join("\r\n", cores.Select(sensor => sensor.Name + "  " + sensor.Value.Value.ToString("0", CultureInfo.CurrentCulture) + " °C"));
+                    result.CoreDetails = string.IsNullOrEmpty(result.CoreDetails) ? readings : result.CoreDetails + "\r\n" + readings;
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            result.SensorError = "CPU: " + error.GetType().Name + ": " + error.Message;
+        }
+
+        if (!opened)
+            return result;
+
+        try
+        {
+            IHardware[] graphics = computer.Hardware.Where(device => device.HardwareType == HardwareType.GpuNvidia ||
+                device.HardwareType == HardwareType.GpuAmd || device.HardwareType == HardwareType.GpuIntel)
+                .OrderBy(device => device.HardwareType == HardwareType.GpuNvidia ? 0 : device.HardwareType == HardwareType.GpuAmd ? 1 : 2).ToArray();
+
+            foreach (IHardware gpu in graphics)
+            {
+                gpu.Update();
+                double? used = MemoryMiB(gpu, "GPU Memory Used");
+                double? total = MemoryMiB(gpu, "GPU Memory Total");
+                if (!used.HasValue || !(total > 0))
+                {
+                    used = MemoryMiB(gpu, "D3D Dedicated Memory Used");
+                    total = MemoryMiB(gpu, "D3D Dedicated Memory Total");
+                }
+                double? core = Temperature(gpu, "GPU Core", "GPU Edge", "GPU Temperature");
+                double? memoryTemperature = gpu.Sensors.Where(sensor => IsTemperature(sensor) &&
+                    (sensor.Name == "GPU Memory Junction" || sensor.Name == "GPU Memory" ||
+                    sensor.Name.StartsWith("GPU Memory #", StringComparison.Ordinal)))
+                    .Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max();
+
+                if (result.GpuName == null || (total > 0 && used.HasValue))
+                {
+                    result.GpuName = gpu.Name;
+                    result.GpuCore = core;
+                    result.VramTemperature = memoryTemperature;
+                    if (total > 0 && used.HasValue)
+                    {
+                        result.VramLoad = Math.Min(100.0, 100.0 * used.Value / total.Value);
+                        result.VramUsed = used.Value / 1024.0;
+                        result.VramTotal = total.Value / 1024.0;
+                        break;
+                    }
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            result.SensorError = (result.SensorError == null ? "" : result.SensorError + " | ") +
+                "GPU: " + error.GetType().Name + ": " + error.Message;
+        }
+        return result;
+    }
+
+    private static bool IsTemperature(ISensor sensor)
+    {
+        return sensor.SensorType == SensorType.Temperature && sensor.Value >= -40 && sensor.Value <= 150;
+    }
+
+    private static double? Temperature(IHardware device, params string[] names)
+    {
+        return device.Sensors.Where(sensor => IsTemperature(sensor) && names.Contains(sensor.Name))
+            .Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max();
+    }
+
+    private static double? MemoryMiB(IHardware device, string name)
+    {
+        return device.Sensors.Where(sensor => sensor.SensorType == SensorType.SmallData && sensor.Name == name &&
+            sensor.Value >= 0 && !float.IsInfinity(sensor.Value.Value)).Select(sensor => (double?)sensor.Value.Value).FirstOrDefault();
+    }
+
+    public void Dispose()
+    {
+        computer.Close();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length, MemoryLoad;
+        public ulong TotalPhysical, AvailablePhysical, TotalPageFile, AvailablePageFile,
+            TotalVirtual, AvailableVirtual, AvailableExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+}
