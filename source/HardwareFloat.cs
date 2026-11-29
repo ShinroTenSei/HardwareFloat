@@ -108,6 +108,7 @@ internal sealed class MonitorWindow : Form
     private readonly LinkLabel elevate;
     private readonly Meter cpuMeter, vramMeter, ramMeter;
     private readonly NotifyIcon trayIcon;
+    private readonly Icon trayImage;
     private readonly ContextMenuStrip trayMenu;
     private int cpuHeight, gpuHeight, ramHeight, cardGap, windowMargin, minimumWidth, restoreHeight;
     private bool layoutReady, hasGpu = true;
@@ -176,7 +177,9 @@ internal sealed class MonitorWindow : Form
         trayMenu = new ContextMenuStrip { Font = Font };
         trayMenu.Items.Add("显示浮窗", null, delegate { RestoreWindow(); });
         trayMenu.Items.Add("退出", null, delegate { Close(); });
-        trayIcon = new NotifyIcon { Text = "HardwareFloat", Icon = SystemIcons.Application, ContextMenuStrip = trayMenu };
+        using (Stream iconStream = typeof(MonitorWindow).Assembly.GetManifestResourceStream("HardwareFloat.Tray.ico"))
+            trayImage = new Icon(iconStream, SystemInformation.SmallIconSize);
+        trayIcon = new NotifyIcon { Text = "HardwareFloat", Icon = trayImage, ContextMenuStrip = trayMenu };
         trayIcon.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) RestoreWindow(); };
 
         ResumeLayout(false);
@@ -330,6 +333,7 @@ internal sealed class MonitorWindow : Form
     {
         trayIcon.Visible = false;
         trayIcon.Dispose();
+        trayImage.Dispose();
         trayMenu.Dispose();
         timer.Dispose();
         help.Dispose();

@@ -18,9 +18,11 @@ HardwareFloat 是一个 Windows 半透明硬件浮窗，默认显示在屏幕右
 
 标题栏右侧的三个按钮从左到右分别是最小化到托盘、最小化到任务栏和退出。收进托盘后，左击 Windows 右下角通知区域里的图标恢复窗口。如果图标折叠在 `^` 里，先点开隐藏图标。右击托盘图标可以恢复或退出，浮窗有焦点时也可以按 Esc 退出。
 
+![HardwareFloat 托盘图标，深蓝圆角底上的青色折线](docs/hardwarefloat-tray-icon.png)
+
 ## 运行
 
-在 x64 Windows 10（1809 或更新版本）或 Windows 11 上双击 `HardwareFloat-Setup-1.1.0-x64.exe`。安装后从开始菜单打开 HardwareFloat。程序需要 Windows 自带的 .NET Framework 4.7.2 或更新版本。
+在 x64 Windows 10（1809 或更新版本）或 Windows 11 上双击 `HardwareFloat-Setup-1.1.1-x64.exe`。安装后从开始菜单打开 HardwareFloat。程序需要 Windows 自带的 .NET Framework 4.7.2 或更新版本。
 
 要显示 CPU 核心温度，请在安装时勾选官方签名版 [PawnIO](https://pawnio.eu/) 驱动。如果浮窗随后显示“管理员授权测温”，点击并同意 Windows 提示即可。可用的温度和显存读数取决于具体硬件及驱动。可以在 Windows 的“已安装的应用”中卸载 HardwareFloat。PawnIO 是单独安装的共享驱动，可以在同处单独卸载。
 

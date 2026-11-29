@@ -5,6 +5,7 @@ $dependencyDirectory = Join-Path $PSScriptRoot 'lib'
 $library = Join-Path $dependencyDirectory 'LibreHardwareMonitorLib.dll'
 $output = Join-Path $PSScriptRoot 'HardwareFloat.exe'
 $manifest = Join-Path $source 'HardwareFloat.manifest'
+$trayIcon = Join-Path $PSScriptRoot 'assets\hardwarefloat-tray.ico'
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must use a major.minor.patch version.' }
 
@@ -47,7 +48,7 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $versionSource -Encoding Ascii
     $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
-        "/win32manifest:$manifest", "/out:$output", "/reference:$library", '/reference:System.Drawing.dll',
+        "/win32manifest:$manifest", "/resource:$trayIcon,HardwareFloat.Tray.ico", "/out:$output", "/reference:$library", '/reference:System.Drawing.dll',
         '/reference:System.Windows.Forms.dll', (Join-Path $source 'HardwareFloat.cs'), (Join-Path $source 'HardwareSampler.cs'), $versionSource)
     & $compiler @arguments
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }
