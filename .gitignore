@@ -1,4 +1,6 @@
 /lib/
 /HardwareFloat.exe
 /HardwareFloat.pdb
+/dist/
+/installer/PawnIO_setup.exe
 *.user

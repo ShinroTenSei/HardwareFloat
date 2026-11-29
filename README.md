@@ -6,14 +6,20 @@ HardwareFloat 是一个 Windows 半透明硬件浮窗，默认常驻屏幕右上
 - **显卡** 显示独立显存的使用率、已用和总容量、显卡核心温度，以及硬件能提供的显存芯片温度。
 - **内存** 显示物理内存的使用率、已用和总容量。
 
+没有检测到受支持的显卡时，浮窗会收起显卡一栏，继续显示 CPU 和内存。只有核显的电脑会显示驱动提供的读数，缺少独立显存数据时，使用率显示为 `—`。
+
 ## 运行
 
-在 64 位 Windows 10 或 11 上运行 `HardwareFloat.exe`，程序需要 .NET Framework 4.7.2 或更新版本。CPU 核心温度需要安装官方签名版 [PawnIO](https://pawnio.eu/)。如果浮窗显示“管理员授权测温”，点击并同意 Windows 提示即可。可用的温度和显存读数取决于具体硬件及驱动。
+在 x64 Windows 10（1809 或更新版本）或 Windows 11 上双击 `HardwareFloat-Setup-1.0.0-x64.exe`。安装后从开始菜单打开 HardwareFloat。程序需要 Windows 自带的 .NET Framework 4.7.2 或更新版本。
+
+要显示 CPU 核心温度，请在安装时勾选官方签名版 [PawnIO](https://pawnio.eu/) 驱动。如果浮窗随后显示“管理员授权测温”，点击并同意 Windows 提示即可。可用的温度和显存读数取决于具体硬件及驱动。可以在 Windows 的“已安装的应用”中卸载 HardwareFloat。PawnIO 是单独安装的共享驱动，可以在同处单独卸载。
 
 ## 从源码构建
 
 在项目目录打开 PowerShell，运行 `./Build.ps1`。它使用 Windows 的 .NET Framework 编译器，并在首次构建时从官方发布页下载及校验 LibreHardwareMonitor 0.9.6。编译出的 `HardwareFloat.exe` 位于项目根目录，运行时请保留相邻的配置文件和 `lib` 目录。
 
+要生成安装包，运行 `./Build-Installer.ps1 -InnoCompiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'`，将路径改为你的 Inno Setup 6.7 或更新版本的编译器位置。安装包输出到 `dist`。
+
 ## 许可
 
-HardwareFloat 源码以 [MIT 许可证](LICENSE) 发布。传感器库沿用 [LibreHardwareMonitor 的 MPL 2.0 许可证](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/v0.9.6/LICENSE)，对应源码见 [v0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6)。PawnIO 按其官方许可另行提供。
+HardwareFloat 源码以 [MIT 许可证](LICENSE) 发布。传感器库、PawnIO、安装器以及其他组件的许可和源码见 [第三方许可说明](THIRD-PARTY-NOTICES.md)。

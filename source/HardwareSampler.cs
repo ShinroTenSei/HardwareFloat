@@ -17,8 +17,9 @@ internal sealed class HardwareSampler : IDisposable
 {
     private const double BytesPerGiB = 1073741824.0;
     private static readonly Regex CoreName = new Regex(@"^(?:(?:CPU )?Core|[PE]-Core)(?: #[0-9]+)?$", RegexOptions.CultureInvariant);
-    private readonly Computer computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true };
+    private readonly Computer computer = new Computer { IsCpuEnabled = true };
     private bool opened;
+    private bool gpuDiscoveryAttempted;
     private ulong? previousIdle, previousTotal;
 
     public static bool IsAdministrator()
@@ -90,6 +91,13 @@ internal sealed class HardwareSampler : IDisposable
 
         try
         {
+            if (!gpuDiscoveryAttempted)
+            {
+                // Discover graphics after opening the CPU group so it can keep running on its own.
+                gpuDiscoveryAttempted = true;
+                computer.IsGpuEnabled = true;
+            }
+
             IHardware[] graphics = computer.Hardware.Where(device => device.HardwareType == HardwareType.GpuNvidia ||
                 device.HardwareType == HardwareType.GpuAmd || device.HardwareType == HardwareType.GpuIntel)
                 .OrderBy(device => device.HardwareType == HardwareType.GpuNvidia ? 0 : device.HardwareType == HardwareType.GpuAmd ? 1 : 2).ToArray();

@@ -63,6 +63,7 @@ internal sealed class MonitorWindow : Form
     private readonly ToolTip help = new ToolTip { AutoPopDelay = 20000, InitialDelay = 550 };
     private readonly bool administrator = HardwareSampler.IsAdministrator();
     private readonly Label cpuUsage, cpuTemperature, gpuName, vramUsage, gpuTemperature, vramTemperature, ramUsage, ramSize;
+    private readonly Panel cpuCard, gpuCard, ramCard;
     private readonly LinkLabel elevate;
     private readonly Meter cpuMeter, vramMeter, ramMeter;
     private Task<Snapshot> pendingSample;
@@ -97,6 +98,7 @@ internal sealed class MonitorWindow : Form
         KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
 
         Panel cpu = AddCard(45, 69);
+        cpuCard = cpu;
         AddLabel(cpu, "CPU 使用率", 12, 5, 130, 23, 10, Blue, bold: true);
         cpuUsage = AddLabel(cpu, "—", 12, 26, 90, 28, 16, Ink, bold: true);
         cpuTemperature = AddLabel(cpu, "核心最高  —", 112, 26, 195, 28, 10, Muted, right: true);
@@ -108,6 +110,7 @@ internal sealed class MonitorWindow : Form
         cpuMeter = AddMeter(cpu, 57, Blue);
 
         Panel gpu = AddCard(122, 112);
+        gpuCard = gpu;
         AddLabel(gpu, "显存使用率", 12, 5, 132, 23, 10, Green, bold: true);
         gpuName = AddLabel(gpu, "正在读取显卡", 12, 27, 296, 20, 9, Muted);
         gpuName.AutoEllipsis = true;
@@ -117,6 +120,7 @@ internal sealed class MonitorWindow : Form
         vramTemperature = AddLabel(gpu, "显存温度  —", 12, 83, 296, 23, 9, Muted);
 
         Panel ram = AddCard(242, 63);
+        ramCard = ram;
         AddLabel(ram, "内存使用率", 12, 4, 132, 21, 10, Lavender, bold: true);
         ramUsage = AddLabel(ram, "—", 12, 23, 92, 27, 16, Ink, bold: true);
         ramSize = AddLabel(ram, "—", 111, 23, 196, 27, 10, Muted, right: true);
@@ -152,7 +156,13 @@ internal sealed class MonitorWindow : Form
         elevate.Visible = !administrator && !data.CpuCoreMax.HasValue && !data.CpuPackage.HasValue;
         cpuTemperature.Visible = !elevate.Visible;
 
-        gpuName.Text = data.GpuName ?? "未检测到可读的显卡";
+        gpuCard.Visible = data.GpuName != null;
+        ramCard.Top = (gpuCard.Visible ? gpuCard.Bottom : cpuCard.Bottom) + (gpuCard.Top - cpuCard.Bottom);
+        int requiredHeight = ramCard.Bottom + cpuCard.Left;
+        if (ClientSize.Height != requiredHeight)
+            ClientSize = new Size(ClientSize.Width, requiredHeight);
+
+        gpuName.Text = data.GpuName ?? "";
         vramUsage.Text = Percent(data.VramLoad);
         vramMeter.UpdateValue(data.VramLoad);
         gpuTemperature.Text = "显卡核心  " + Celsius(data.GpuCore);
