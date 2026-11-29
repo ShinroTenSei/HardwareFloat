@@ -9,7 +9,7 @@ using LibreHardwareMonitor.Hardware;
 internal sealed class Snapshot
 {
     public double? CpuLoad, CpuCoreMax, CpuPackage, CpuClockMaxMHz, RamLoad, RamUsed, RamTotal;
-    public double? GpuCore, VramTemperature, VramLoad, VramUsed, VramTotal;
+    public double? GpuCore, VramLoad, VramUsed, VramTotal;
     public string GpuName, CoreDetails, CpuClockDetails, SensorError;
 }
 
@@ -69,7 +69,7 @@ internal sealed class HardwareSampler : IDisposable
             {
                 cpu.Update();
                 ISensor[] cores = cpu.Sensors.Where(sensor => IsTemperature(sensor) && CoreName.IsMatch(sensor.Name)).ToArray();
-                result.CpuCoreMax = new[] { result.CpuCoreMax, Temperature(cpu, "Core Max"),
+                result.CpuCoreMax = new[] { result.CpuCoreMax,
                     cores.Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max() }.Max();
                 result.CpuPackage = new[] { result.CpuPackage, Temperature(cpu, "CPU Package", "Core (Tdie)",
                     "CPU (Tctl/Tdie)", "Core (Tctl/Tdie)") }.Max();
@@ -112,24 +112,24 @@ internal sealed class HardwareSampler : IDisposable
             foreach (IHardware gpu in graphics)
             {
                 gpu.Update();
-                double? used = MemoryMiB(gpu, "GPU Memory Used");
-                double? total = MemoryMiB(gpu, "GPU Memory Total");
+                // Prefer the Windows dedicated allocation for this adapter. Some drivers expose
+                // its capacity only through their own GPU Memory Total sensor.
+                double? vendorTotal = MemoryMiB(gpu, "GPU Memory Total");
+                double? used = MemoryMiB(gpu, "D3D Dedicated Memory Used");
+                double? total = MemoryMiB(gpu, "D3D Dedicated Memory Total");
+                if (!(total > 0))
+                    total = vendorTotal;
                 if (!used.HasValue || !(total > 0))
                 {
-                    used = MemoryMiB(gpu, "D3D Dedicated Memory Used");
-                    total = MemoryMiB(gpu, "D3D Dedicated Memory Total");
+                    used = MemoryMiB(gpu, "GPU Memory Used");
+                    total = vendorTotal;
                 }
                 double? core = Temperature(gpu, "GPU Core", "GPU Edge", "GPU Temperature");
-                double? memoryTemperature = gpu.Sensors.Where(sensor => IsTemperature(sensor) &&
-                    (sensor.Name == "GPU Memory Junction" || sensor.Name == "GPU Memory" ||
-                    sensor.Name.StartsWith("GPU Memory #", StringComparison.Ordinal)))
-                    .Select(sensor => (double?)sensor.Value.Value).DefaultIfEmpty().Max();
 
                 if (result.GpuName == null || (total > 0 && used.HasValue))
                 {
                     result.GpuName = gpu.Name;
                     result.GpuCore = core;
-                    result.VramTemperature = memoryTemperature;
                     if (total > 0 && used.HasValue)
                     {
                         result.VramLoad = Math.Min(100.0, 100.0 * used.Value / total.Value);

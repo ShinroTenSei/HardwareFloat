@@ -33,7 +33,7 @@ internal static class Program
                     "RAM usage %=" + Number(s.RamLoad),
                     "GPU=" + (s.GpuName ?? "unavailable"), "GPU core °C=" + Number(s.GpuCore),
                     "VRAM usage %=" + Number(s.VramLoad), "VRAM used GiB=" + Number(s.VramUsed),
-                    "VRAM total GiB=" + Number(s.VramTotal), "VRAM °C=" + Number(s.VramTemperature),
+                    "VRAM total GiB=" + Number(s.VramTotal),
                     "Sensor error=" + (s.SensorError ?? "none"), s.CoreDetails ?? ""
                 });
                 return s.CpuLoad.HasValue && s.RamLoad.HasValue ? 0 : 1;
@@ -90,8 +90,8 @@ internal sealed class MonitorWindow : Form
 {
     private static readonly Color Background = Color.FromArgb(14, 20, 28);
     private static readonly Color Surface = Color.FromArgb(25, 34, 47);
-    private static readonly Color Track = Color.FromArgb(49, 64, 82);
-    private static readonly Color CompactTrack = Color.FromArgb(34, 46, 62);
+    private static readonly Color Track = Color.FromArgb(64, 79, 98);
+    private static readonly Color CompactTrack = Color.FromArgb(49, 63, 82);
     private static readonly Color Ink = Color.FromArgb(241, 246, 252);
     private static readonly Color Muted = Color.FromArgb(196, 208, 222);
     private static readonly Color Blue = Color.FromArgb(117, 190, 255);
@@ -109,13 +109,13 @@ internal sealed class MonitorWindow : Form
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = SampleIntervalMilliseconds };
     private readonly ToolTip help = new ToolTip { AutoPopDelay = 20000, InitialDelay = 550 };
     private readonly bool administrator = HardwareSampler.IsAdministrator();
-    private readonly Label cpuUsage, cpuFrequency, gpuName, vramUsage, gpuTemperature, vramTemperature, ramUsage, ramSize;
+    private readonly Label cpuUsage, cpuTemperature, cpuFrequency, gpuName, vramUsage, gpuTemperature, vramSize, ramUsage, ramSize;
     private readonly Panel titlebar, compactPanel;
     private readonly Panel cpuCard, gpuCard, ramCard;
     private readonly Panel cpuBody, gpuBody, ramBody;
     private readonly Label compactCpuLabel, compactGpuLabel, compactRamLabel;
     private readonly LinkLabel elevate;
-    private readonly Meter cpuMeter, vramMeter, gpuTemperatureMeter, ramMeter;
+    private readonly Meter cpuMeter, cpuTemperatureMeter, vramMeter, gpuTemperatureMeter, ramMeter;
     private readonly Meter compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad;
     private readonly NotifyIcon trayIcon;
     private readonly Icon trayImage;
@@ -132,7 +132,7 @@ internal sealed class MonitorWindow : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(368, 348);
+        ClientSize = new Size(368, 354);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Text = "HardwareFloat";
@@ -162,40 +162,42 @@ internal sealed class MonitorWindow : Form
         AddTitleButton(324, TitleAction.Close, "关闭浮窗（Esc）", Close);
         KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
 
-        cpuCard = AddCard(45, 88, out cpuBody);
+        cpuCard = AddCard(45, 94, out cpuBody);
         Panel cpu = cpuBody;
         AddLabel(cpu, "CPU 使用率", 12, 4, 130, 25, 11, Blue);
         cpuUsage = AddLabel(cpu, "—", 12, 27, 80, 28, 17, Ink, bold: true);
-        cpuFrequency = AddLabel(cpu, "核心最高频率  —", 12, 62, 316, 23, 11, Muted);
+        cpuTemperature = AddLabel(cpu, "核心最高  —", 92, 27, 236, 28, 11, Muted, right: true);
+        cpuFrequency = AddLabel(cpu, "核心最高频率  —", 12, 68, 316, 23, 11, Muted);
         cpuFrequency.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        elevate = new LinkLabel { Text = "管理员授权", Bounds = new Rectangle(92, 27, 236, 28), TextAlign = ContentAlignment.MiddleRight,
+        elevate = new LinkLabel { Text = "管理员授权", Bounds = new Rectangle(144, 4, 184, 25), TextAlign = ContentAlignment.MiddleRight,
             LinkColor = Blue, ActiveLinkColor = Ink, Font = cpuFrequency.Font, Visible = false, TabStop = true,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         elevate.LinkClicked += RestartAsAdministrator;
         cpu.Controls.Add(elevate);
         elevate.BringToFront();
-        help.SetToolTip(elevate, "启用核心频率与极简模式的 CPU 测温");
+        help.SetToolTip(elevate, "启用 CPU 核心频率和温度读数");
         cpuMeter = AddMeter(cpu, 56, Blue);
+        cpuTemperatureMeter = AddMeter(cpu, 62, Red, temperature: true);
 
-        gpuCard = AddCard(141, 123, out gpuBody);
+        gpuCard = AddCard(147, 123, out gpuBody);
         Panel gpu = gpuBody;
         AddLabel(gpu, "显存使用率", 12, 4, 132, 25, 11, Green);
         gpuName = AddLabel(gpu, "正在读取显卡", 12, 27, 316, 22, 10, Muted);
         gpuName.AutoEllipsis = true;
         gpuName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        vramUsage = AddLabel(gpu, "—", 12, 47, 80, 29, 17, Ink, bold: true);
-        gpuTemperature = AddLabel(gpu, "—", 92, 47, 236, 29, 11, Muted, right: true);
+        vramUsage = AddLabel(gpu, "—", 12, 47, 96, 29, 17, Ink, bold: true);
+        gpuTemperature = AddLabel(gpu, "—", 108, 47, 220, 29, 11, Muted, right: true);
         vramMeter = AddMeter(gpu, 79, Green);
         gpuTemperatureMeter = AddMeter(gpu, 85, Red, temperature: true);
-        vramTemperature = AddLabel(gpu, "显存温度  —", 12, 91, 316, 24, 10, Muted);
-        vramTemperature.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        vramTemperature.AutoEllipsis = true;
+        vramSize = AddLabel(gpu, "—", 12, 91, 316, 24, 10, Muted);
+        vramSize.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        vramSize.AutoEllipsis = true;
 
-        ramCard = AddCard(272, 62, out ramBody);
+        ramCard = AddCard(278, 62, out ramBody);
         Panel ram = ramBody;
         AddLabel(ram, "内存使用率", 12, 2, 132, 23, 11, Lavender);
-        ramUsage = AddLabel(ram, "—", 12, 23, 80, 28, 17, Ink, bold: true);
-        ramSize = AddLabel(ram, "—", 92, 23, 236, 28, 11, Muted, right: true);
+        ramUsage = AddLabel(ram, "—", 12, 23, 96, 28, 17, Ink, bold: true);
+        ramSize = AddLabel(ram, "—", 108, 23, 220, 28, 11, Muted, right: true);
         ramMeter = AddMeter(ram, 52, Lavender);
 
         compactPanel = new Panel { Bounds = new Rectangle(7, 7, 354, 54),
@@ -469,6 +471,9 @@ internal sealed class MonitorWindow : Form
     {
         UpdateMeters(data);
         cpuUsage.Text = Percent(data.CpuLoad);
+        cpuTemperature.Text = (data.CpuCoreMax.HasValue || !data.CpuPackage.HasValue ? "核心最高  " : "封装温度  ") +
+            Celsius(data.CpuCoreMax ?? data.CpuPackage);
+        help.SetToolTip(cpuTemperature, data.CoreDetails ?? "最高核心温度，缺少核心读数时显示封装温度");
         cpuFrequency.Text = "核心最高频率  " + Frequency(data.CpuClockMaxMHz);
         help.SetToolTip(cpuFrequency, data.CpuClockDetails ?? "需要硬件支持和管理员授权");
         elevate.Visible = !administrator && (!data.CpuClockMaxMHz.HasValue ||
@@ -488,12 +493,11 @@ internal sealed class MonitorWindow : Form
         }
 
         gpuName.Text = data.GpuName ?? "";
-        vramUsage.Text = Percent(data.VramLoad);
+        vramUsage.Text = Percent(data.VramLoad, "0.#");
         gpuTemperature.Text = "显卡核心  " + Celsius(data.GpuCore);
-        vramTemperature.Text = (data.VramUsed.HasValue ? Capacity(data.VramUsed, data.VramTotal) + "    ·    " : "") +
-            "显存温度  " + (data.VramTemperature.HasValue ? Celsius(data.VramTemperature) : "不可读");
+        vramSize.Text = Capacity(data.VramUsed, data.VramTotal);
 
-        ramUsage.Text = Percent(data.RamLoad);
+        ramUsage.Text = Percent(data.RamLoad, "0.#");
         ramSize.Text = Capacity(data.RamUsed, data.RamTotal);
     }
 
@@ -501,6 +505,7 @@ internal sealed class MonitorWindow : Form
     {
         double? cpuHeat = data.CpuCoreMax ?? data.CpuPackage;
         cpuMeter.UpdatePercent(data.CpuLoad);
+        cpuTemperatureMeter.UpdateCelsius(cpuHeat);
         vramMeter.UpdatePercent(data.VramLoad);
         gpuTemperatureMeter.UpdateCelsius(data.GpuCore);
         ramMeter.UpdatePercent(data.RamLoad);
@@ -623,7 +628,13 @@ internal sealed class MonitorWindow : Form
         return meter;
     }
 
-    private static string Percent(double? value) { return value.HasValue ? value.Value.ToString("0") + "%" : "—"; }
+    private static string Percent(double? value, string format = "0")
+    {
+        if (!value.HasValue)
+            return "—";
+        string text = value.Value.ToString(format);
+        return value.Value < 100 && text == "100" ? "<100%" : text + "%";
+    }
     private static string Celsius(double? value)
     {
         if (!value.HasValue)
@@ -722,6 +733,7 @@ internal sealed class MonitorWindow : Form
         {
             accent = color;
             this.temperature = temperature;
+            SetStyle(ControlStyles.Opaque, true);
             DoubleBuffered = true;
             ResizeRedraw = true;
         }
@@ -749,6 +761,8 @@ internal sealed class MonitorWindow : Form
             int endpointWidth = temperature && !full ? Math.Min(Width, (int)Math.Ceiling(2 * DeviceDpi / 96.0)) : 0;
             // Rounding to a pixel must never show a full bar before the reading reaches its limit.
             int fillWidth = full ? Width : Math.Min(Width - Math.Max(1, endpointWidth), (int)Math.Round(Width * fraction));
+            using (var brush = new SolidBrush(BackColor))
+                e.Graphics.FillRectangle(brush, fillWidth, 0, Width - fillWidth, Height);
             using (var brush = new SolidBrush(accent))
                 e.Graphics.FillRectangle(brush, 0, 0, fillWidth, Height);
             if (endpointWidth > 0)
