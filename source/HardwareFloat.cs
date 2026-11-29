@@ -98,6 +98,7 @@ internal sealed class MonitorWindow : Form
     private static readonly Color Green = Color.FromArgb(105, 221, 175);
     private static readonly Color Lavender = Color.FromArgb(191, 165, 255);
     private static readonly Color Red = Color.FromArgb(255, 119, 128);
+    private static readonly Color TemperatureEndpoint = Color.FromArgb(137, 156, 180);
     private const int CompactThreshold = 270;
     private const int SampleIntervalMilliseconds = 500;
     private const double TemperatureScaleCelsius = 100;
@@ -175,7 +176,7 @@ internal sealed class MonitorWindow : Form
         cpu.Controls.Add(elevate);
         elevate.BringToFront();
         cpuMeter = AddMeter(cpu, 56, Blue);
-        cpuTemperatureMeter = AddMeter(cpu, 62, Red);
+        cpuTemperatureMeter = AddMeter(cpu, 62, Red, temperature: true);
 
         gpuCard = AddCard(147, 123, out gpuBody);
         Panel gpu = gpuBody;
@@ -186,7 +187,7 @@ internal sealed class MonitorWindow : Form
         vramUsage = AddLabel(gpu, "—", 12, 47, 80, 29, 17, Ink, bold: true);
         gpuTemperature = AddLabel(gpu, "—", 92, 47, 236, 29, 11, Muted, right: true);
         vramMeter = AddMeter(gpu, 79, Green);
-        gpuTemperatureMeter = AddMeter(gpu, 85, Red);
+        gpuTemperatureMeter = AddMeter(gpu, 85, Red, temperature: true);
         vramTemperature = AddLabel(gpu, "显存温度  —", 12, 91, 316, 24, 10, Muted);
         vramTemperature.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         vramTemperature.AutoEllipsis = true;
@@ -206,9 +207,9 @@ internal sealed class MonitorWindow : Form
         compactGpuLabel = AddCompactLabel("GPU", 18);
         compactRamLabel = AddCompactLabel("RAM", 36);
         compactCpuLoad = AddMeter(compactPanel, 3, Blue, 33, 5);
-        compactCpuTemperature = AddMeter(compactPanel, 9, Red, 33, 5);
+        compactCpuTemperature = AddMeter(compactPanel, 9, Red, 33, 5, temperature: true);
         compactGpuLoad = AddMeter(compactPanel, 21, Green, 33, 5);
-        compactGpuTemperature = AddMeter(compactPanel, 27, Red, 33, 5);
+        compactGpuTemperature = AddMeter(compactPanel, 27, Red, 33, 5, temperature: true);
         compactRamLoad = AddMeter(compactPanel, 42, Lavender, 33, 5);
         foreach (Meter meter in new[] { compactCpuLoad, compactCpuTemperature, compactGpuLoad, compactGpuTemperature, compactRamLoad })
         {
@@ -505,17 +506,16 @@ internal sealed class MonitorWindow : Form
 
     private void UpdateMeters(Snapshot data)
     {
-        double? cpuHeat = (data.CpuCoreMax ?? data.CpuPackage) * 100.0 / TemperatureScaleCelsius;
-        double? gpuHeat = data.GpuCore * 100.0 / TemperatureScaleCelsius;
+        double? cpuHeat = data.CpuCoreMax ?? data.CpuPackage;
         cpuMeter.UpdatePercent(data.CpuLoad);
-        cpuTemperatureMeter.UpdatePercent(cpuHeat);
+        cpuTemperatureMeter.UpdateCelsius(cpuHeat);
         vramMeter.UpdatePercent(data.VramLoad);
-        gpuTemperatureMeter.UpdatePercent(gpuHeat);
+        gpuTemperatureMeter.UpdateCelsius(data.GpuCore);
         ramMeter.UpdatePercent(data.RamLoad);
         compactCpuLoad.UpdatePercent(data.CpuLoad);
-        compactCpuTemperature.UpdatePercent(cpuHeat);
+        compactCpuTemperature.UpdateCelsius(cpuHeat);
         compactGpuLoad.UpdatePercent(data.VramLoad);
-        compactGpuTemperature.UpdatePercent(gpuHeat);
+        compactGpuTemperature.UpdateCelsius(data.GpuCore);
         compactRamLoad.UpdatePercent(data.RamLoad);
     }
 
@@ -623,16 +623,24 @@ internal sealed class MonitorWindow : Form
         return label;
     }
 
-    private static Meter AddMeter(Control parent, int y, Color color, int left = 12, int right = 12)
+    private static Meter AddMeter(Control parent, int y, Color color, int left = 12, int right = 12, bool temperature = false)
     {
-        var meter = new Meter(color) { Bounds = new Rectangle(left, y, parent.ClientSize.Width - left - right, 4), BackColor = Track,
+        var meter = new Meter(color, temperature) { Bounds = new Rectangle(left, y, parent.ClientSize.Width - left - right, 4), BackColor = Track,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         parent.Controls.Add(meter);
         return meter;
     }
 
     private static string Percent(double? value) { return value.HasValue ? value.Value.ToString("0") + "%" : "—"; }
-    private static string Celsius(double? value) { return value.HasValue ? value.Value.ToString("0") + " °C" : "—"; }
+    private static string Celsius(double? value)
+    {
+        if (!value.HasValue)
+            return "—";
+        double celsius = value.Value;
+        if (celsius < TemperatureScaleCelsius && Math.Round(celsius, 1) >= TemperatureScaleCelsius)
+            return "<100 °C";
+        return celsius.ToString("0.#") + " °C";
+    }
     private static string Frequency(double? mhz) { return mhz.HasValue ? (mhz.Value / 1000).ToString("0.00") + " GHz" : "—"; }
     private static string Capacity(double? used, double? total)
     {
@@ -715,13 +723,24 @@ internal sealed class MonitorWindow : Form
     private sealed class Meter : Control
     {
         private readonly Color accent;
+        private readonly bool temperature;
         private double fraction;
 
-        public Meter(Color color) { accent = color; DoubleBuffered = true; ResizeRedraw = true; }
-
-        public void UpdatePercent(double? percent)
+        public Meter(Color color, bool temperature)
         {
-            double next = Math.Min(1, Math.Max(0, percent.GetValueOrDefault() / 100.0));
+            accent = color;
+            this.temperature = temperature;
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+        }
+
+        public void UpdatePercent(double? percent) { UpdateFraction(percent.GetValueOrDefault() / 100.0); }
+
+        public void UpdateCelsius(double? celsius) { UpdateFraction(celsius.GetValueOrDefault() / TemperatureScaleCelsius); }
+
+        private void UpdateFraction(double value)
+        {
+            double next = Math.Min(1, Math.Max(0, value));
             if (next == fraction)
                 return;
             fraction = next;
@@ -731,8 +750,18 @@ internal sealed class MonitorWindow : Form
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            if (Width == 0 || Height == 0)
+                return;
+
+            bool full = fraction >= 1.0;
+            int endpointWidth = temperature && !full ? Math.Min(Width, (int)Math.Ceiling(2 * DeviceDpi / 96.0)) : 0;
+            // Rounding to a pixel must never show a full bar before the reading reaches its limit.
+            int fillWidth = full ? Width : Math.Min(Width - Math.Max(1, endpointWidth), (int)Math.Round(Width * fraction));
             using (var brush = new SolidBrush(accent))
-                e.Graphics.FillRectangle(brush, 0, 0, (int)Math.Round(Width * fraction), Height);
+                e.Graphics.FillRectangle(brush, 0, 0, fillWidth, Height);
+            if (endpointWidth > 0)
+                using (var brush = new SolidBrush(TemperatureEndpoint))
+                    e.Graphics.FillRectangle(brush, Width - endpointWidth, 0, endpointWidth, Height);
         }
     }
 }
