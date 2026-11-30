@@ -54,7 +54,7 @@ CPU 核心温度和频率可能需要官方签名版 [PawnIO](https://pawnio.eu/
 
 ## 赞助
 
-HardwareFloat 达到 500 Stars 后开放赞助，届时会在这里公布赞助入口。
+赞助收款页开通后，链接会更新在这里。
 
 ## 许可
 
